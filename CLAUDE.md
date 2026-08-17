@@ -101,6 +101,8 @@ Output a TypeScript Level object matching the type in types/puzzle.ts.
 **Goal**: 14 levels, working drag-drop mechanic, completion card, streak tracking. Ship to Vercel.
 **Target date**: No hard deadline — weekend build cadence.
 
+**Status**: Phases 1–4 code-complete (see PHASE-CHECKLIST.md's Phase 4 section for the current exit-criteria state — Lighthouse ≥ 90/95, zero axe-core violations, and cross-browser drag are all verified; a live 14-level SVG audit and the actual Vercel deploy are the two items still open). Not yet deployed — **Launched: Not yet** above stays accurate until that happens.
+
 See `ROADMAP.md` for phase breakdown.
 
 ---
