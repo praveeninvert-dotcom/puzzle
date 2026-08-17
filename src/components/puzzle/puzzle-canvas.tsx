@@ -91,14 +91,15 @@ interface LockedPieceProps {
   svgMarkup: string
   target: { x: number; y: number; w: number; h: number }
   entranceAnimation: string
+  ambientAnimation?: string
 }
 
-function LockedPiece({ label, svgMarkup, target, entranceAnimation }: LockedPieceProps) {
+function LockedPiece({ label, svgMarkup, target, entranceAnimation, ambientAnimation }: LockedPieceProps) {
   return (
     <div
       role="img"
       aria-label={`${label} — placed`}
-      className={cn('absolute', entranceAnimation)}
+      className={cn('absolute', entranceAnimation, ambientAnimation)}
       style={{
         left: `${target.x}%`,
         top: `${target.y}%`,
@@ -149,6 +150,7 @@ export const PuzzleCanvas = forwardRef<HTMLDivElement, PuzzleCanvasProps>(functi
               svgMarkup={svgMarkup}
               target={piece.target}
               entranceAnimation={piece.animation.entrance}
+              ambientAnimation={state.complete ? piece.animation.ambient : undefined}
             />
           )
         }

@@ -13,11 +13,13 @@ import {
 import { restrictToWindowEdges } from '@dnd-kit/modifiers'
 import { useKitbitz } from '@/hooks/use-kitbitz'
 import { usePuzzle } from '@/hooks/use-puzzle'
+import { useTimer } from '@/hooks/use-timer'
 import { getUTCDateString } from '@/lib/levels'
 import { LoadingSkeleton, ErrorState } from '@/components/ui'
 import { ReferenceScene } from './reference-scene'
 import { PuzzleCanvas, CANVAS_DROPPABLE_ID } from './puzzle-canvas'
 import { PiecesTray } from './pieces-tray'
+import { TimerDisplay } from './timer-display'
 import type { Level, PuzzleState } from '@/types/puzzle'
 
 interface PuzzleShellProps {
@@ -41,6 +43,7 @@ function findNewlyLockedPiece(level: Level, prev: PuzzleState['pieces'], next: P
 export function PuzzleShell({ level }: PuzzleShellProps) {
   const { svgs, isLoading, error, retry } = useKitbitz(level)
   const { state, startDrag, dropPiece, keyboardPlace } = usePuzzle(level)
+  const { formattedTime, isRunning, startTimer, stopTimer } = useTimer()
   const canvasRef = useRef<HTMLDivElement>(null)
   const prevPiecesRef = useRef<PuzzleState['pieces']>(state.pieces)
   const [snapAnnouncement, setSnapAnnouncement] = useState('')
@@ -53,12 +56,19 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
     prevPiecesRef.current = state.pieces
   }, [state.pieces, state.lockedCount, level])
 
+  useEffect(() => {
+    if (state.complete) {
+      stopTimer()
+    }
+  }, [state.complete, stopTimer])
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 100, tolerance: 5 } }),
   )
 
   function handleDragStart(event: DragStartEvent) {
+    if (!isRunning) startTimer()
     startDrag(String(event.active.id))
   }
 
@@ -108,6 +118,7 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
             />
             <PiecesTray level={level} svgs={svgs} state={state} onKeyboardPlace={keyboardPlace} />
           </div>
+          <TimerDisplay formattedTime={formattedTime} className="mt-4 text-sm font-medium text-text-secondary tabular-nums" />
         </DndContext>
       )}
     </div>
