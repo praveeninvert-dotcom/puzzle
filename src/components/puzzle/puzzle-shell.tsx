@@ -14,6 +14,7 @@ import { restrictToWindowEdges } from '@dnd-kit/modifiers'
 import { useKitbitz } from '@/hooks/use-kitbitz'
 import { usePuzzle } from '@/hooks/use-puzzle'
 import { useTimer } from '@/hooks/use-timer'
+import { useStreak } from '@/hooks/use-streak'
 import { getUTCDateString } from '@/lib/levels'
 import { LoadingSkeleton, ErrorState } from '@/components/ui'
 import { ReferenceScene } from './reference-scene'
@@ -45,6 +46,7 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
   const { svgs, isLoading, error, retry } = useKitbitz(level)
   const { state, startDrag, dropPiece, keyboardPlace, reset: resetPuzzle } = usePuzzle(level)
   const { elapsed, formattedTime, isRunning, startTimer, stopTimer, reset: resetTimer } = useTimer()
+  const { streak, recordCompletion } = useStreak()
   const canvasRef = useRef<HTMLDivElement>(null)
   const prevPiecesRef = useRef<PuzzleState['pieces']>(state.pieces)
   const [snapAnnouncement, setSnapAnnouncement] = useState('')
@@ -60,8 +62,9 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
   useEffect(() => {
     if (state.complete) {
       stopTimer()
+      recordCompletion()
     }
-  }, [state.complete, stopTimer])
+  }, [state.complete, stopTimer, recordCompletion])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -129,7 +132,7 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
                 snapAnnouncement={snapAnnouncement}
                 onKeyboardPlace={handleKeyboardPlace}
               />
-              {state.complete && <CompletionCard elapsed={elapsed} level={level} onReset={handleReset} />}
+              {state.complete && <CompletionCard elapsed={elapsed} level={level} streak={streak} onReset={handleReset} />}
             </div>
             <PiecesTray level={level} svgs={svgs} state={state} onKeyboardPlace={handleKeyboardPlace} />
           </div>

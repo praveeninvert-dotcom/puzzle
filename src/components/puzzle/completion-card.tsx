@@ -13,11 +13,12 @@ const COPIED_FEEDBACK_MS = 2000
 interface CompletionCardProps {
   elapsed: number
   level: Level
+  streak: number
   onReset: () => void
   className?: string
 }
 
-export function CompletionCard({ elapsed, level, onReset, className }: CompletionCardProps) {
+export function CompletionCard({ elapsed, level, streak, onReset, className }: CompletionCardProps) {
   const [copied, setCopied] = useState(false)
   const [pngUrl, setPngUrl] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -94,9 +95,14 @@ export function CompletionCard({ elapsed, level, onReset, className }: Completio
           Room complete 🎉
         </h2>
         <p className="text-sm text-text-secondary">{level.name}</p>
-        <p className="text-3xl font-semibold text-purple tabular-nums">{formatElapsed(elapsed)}</p>
 
-        {/* TODO(R-041): streak badge renders here once Phase 3 wires up useStreak */}
+        {streak > 0 && (
+          <p className="text-sm font-medium text-success bg-success-bg px-3 py-1 rounded-full inline-block">
+            🔥 {streak}-day streak
+          </p>
+        )}
+
+        <p className="text-3xl font-semibold text-purple tabular-nums">{formatElapsed(elapsed)}</p>
 
         <div className="flex flex-col gap-2">
           <button
