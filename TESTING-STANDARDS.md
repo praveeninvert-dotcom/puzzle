@@ -3,10 +3,18 @@
 
 ---
 
+## Testing Strategy
+
+Automated tests run on **Vitest only** — unit tests for game logic (rotation, snap math, SVG normalization, streak) and hook/component tests via Testing Library. There is no Playwright, no automated E2E runner, and no automated axe-core scanning in this project.
+
+End-to-end flows (drag, touch, keyboard play-through, MCP error + retry) and accessibility verification (screen reader spot-checks, contrast checks, axe DevTools scans) are done manually in a real browser before a phase is marked complete. See the Manual Testing Protocol below for the per-phase checklist.
+
+---
+
 ## Philosophy
 
 Write tests for: snap calculation, UTC rotation, streak persistence, SVG normalization, piece state machine.
-Skip tests for: pure rendering, animation timing, visual feel.
+Skip tests for: pure rendering, animation timing, visual feel, and anything that requires a real browser or human judgment (drag gestures, touch, screen readers) — that's the Manual Testing Protocol's job.
 
 ---
 
@@ -14,7 +22,6 @@ Skip tests for: pure rendering, animation timing, visual feel.
 
 ```bash
 npm install -D vitest @vitejs/plugin-react @testing-library/react @testing-library/user-event @testing-library/jest-dom jsdom
-npm install -D @playwright/test @axe-core/playwright
 ```
 
 ```typescript
@@ -47,27 +54,28 @@ Object.defineProperty(window, 'localStorage', { value: storageMock })
 
 ```typescript
 // lib/levels.test.ts
-describe('getTodaysLevel', () => {
-  it('returns same level for same UTC date regardless of local timezone', () => {
-    vi.setSystemTime(new Date('2026-08-16T23:59:59+05:30'))
-    const levelA = getTodaysLevel()
-    vi.setSystemTime(new Date('2026-08-16T00:00:01-08:00'))
-    const levelB = getTodaysLevel()
-    expect(levelA.id).toBe(levelB.id)
+describe('computeLevelIndex', () => {
+  it('returns the same index for the same UTC date regardless of local timezone', () => {
+    const a = computeLevelIndex(new Date('2026-08-16T23:59:59+05:30'), 14)
+    const b = computeLevelIndex(new Date('2026-08-16T00:00:01-08:00'), 14)
+    expect(a).toBe(b)
   })
-  it('returns different level next UTC day', () => {
-    vi.setSystemTime(new Date('2026-08-16T00:00:00Z'))
-    const today = getTodaysLevel()
-    vi.setSystemTime(new Date('2026-08-17T00:00:00Z'))
-    const tomorrow = getTodaysLevel()
-    expect(today.id).not.toBe(tomorrow.id)
+  it('returns a different index the next UTC day', () => {
+    const today = computeLevelIndex(new Date('2026-08-16T00:00:00Z'), 14)
+    const tomorrow = computeLevelIndex(new Date('2026-08-17T00:00:00Z'), 14)
+    expect(today).not.toBe(tomorrow)
   })
   it('loops back after all levels exhausted', () => {
-    vi.setSystemTime(new Date('2030-01-01T00:00:00Z'))
-    expect(() => getTodaysLevel()).not.toThrow()
+    expect(() => computeLevelIndex(new Date('2030-01-01T00:00:00Z'), 14)).not.toThrow()
   })
 })
+```
 
+`computeLevelIndex` is a pure function of `(date, levelCount)`, independent of the live `LEVELS` array. That kept the rotation math testable while the level roster was still small in Phase 1 (1 of the eventual 14 levels) — a test that asserted `getTodaysLevel()` returns a *different* level on two different days would have been false by construction before Phase 2's 14-level roster landed. `getTodaysLevel()` itself is a thin wrapper (`LEVELS[computeLevelIndex(new Date(), LEVELS.length)]`) and doesn't need its own rotation tests — it's covered indirectly once `computeLevelIndex` is trusted.
+
+**Pin system time before asserting on `getTodaysLevel()` or `computeLevelIndex()`.** Now that the roster spans 14 levels across 5 kits (Phase 2), calling `getTodaysLevel()` without `vi.setSystemTime(...)` first and then asserting anything about the returned level's `id`, `kit`, or `name` is flaky — the result depends on which real-world day the test happens to run. Always pin the date first, and when asserting *which* level came back, compute the expected index with `computeLevelIndex(pinnedDate, LEVELS.length)` and compare against `LEVELS[expectedIndex]` rather than hard-coding an id/kit.
+
+```typescript
 // lib/kitbitz.test.ts
 describe('normalizeSVG', () => {
   it('strips <script> tags', () => {
@@ -150,6 +158,13 @@ describe('usePuzzle', () => {
     act(() => result.current.startDrag(piece.id))
     expect(result.current.state.pieces[piece.id]).toBe('locked')
   })
+  it('keyboardPlace snaps directly to target and locks, regardless of current position', () => {
+    const { result } = renderHook(() => usePuzzle(mockLevel))
+    const piece = mockLevel.pieces[0]
+    act(() => result.current.keyboardPlace(piece.id))
+    expect(result.current.state.pieces[piece.id]).toBe('locked')
+    expect(result.current.state.positions[piece.id]).toEqual({ x: piece.target.x, y: piece.target.y })
+  })
 })
 
 // hooks/use-timer.test.ts
@@ -181,42 +196,45 @@ describe('useTimer', () => {
 
 ---
 
-## E2E Tests
+## Manual Testing Protocol
 
-```typescript
-// playwright/tests/puzzle.spec.ts
-test('keyboard-only: can complete puzzle without mouse', async ({ page }) => {
-  await page.goto('/')
-  await page.waitForSelector('[aria-label*="drag"]')
-  const count = await page.locator('[data-testid="tray-piece"]').count()
-  for (let i = 0; i < count; i++) {
-    await page.keyboard.press('Tab')
-    await page.keyboard.press('Enter')
-  }
-  await expect(page.getByRole('dialog', { name: /room complete/i })).toBeVisible()
-})
+E2E and accessibility behavior are verified by hand in a real browser, not by an automated E2E runner. Run the relevant checklist below before marking a phase complete, and treat a failed item as blocking — fix it or explicitly note the exception in the phase's exit-criteria discussion, don't ship past it silently.
 
-test('completion card shows time and streak', async ({ page }) => {
-  await page.goto('/?autoComplete=true')
-  await expect(page.getByRole('dialog')).toBeVisible()
-  await expect(page.getByText(/\d:\d{2}/)).toBeVisible()
-})
+### Phase 1 — Foundation + Puzzle Mechanic
 
-test('MCP error shows friendly error state', async ({ page }) => {
-  await page.route('**/api/mcp', route => route.abort())
-  await page.goto('/')
-  await expect(page.getByRole('alert')).toBeVisible()
-  await expect(page.getByRole('button', { name: /retry/i })).toBeVisible()
-})
+- [ ] **Drag**: each of the 5 tray pieces can be dragged to its target and locks in place with its entrance animation
+- [ ] **Touch**: drag works on a real touch device or emulator at 375px width — no accidental scroll-hijack; `delay: 100 / tolerance: 5` feels right, not laggy or trigger-happy
+- [ ] **Keyboard**: Tab reaches the first tray piece, Enter locks it, and focus moves to the next unplaced piece automatically — repeat until all 5 pieces are placed with no mouse involvement
+- [ ] **MCP error + retry**: block `kitbitz.art` and `raw.githubusercontent.com` in devtools (or a proxying tool) — a friendly error state appears with a Retry button, and Retry recovers once the block is lifted
+- [ ] **Responsive**: layout is correct at 375px (stacked), 768px, and 1280px (3-column)
+- [ ] **Screen reader spot-check**: VoiceOver (or equivalent) announces the skip link, tray piece labels, and snap events via the `aria-live` region
+- [ ] **Contrast**: spot-check the text/background pairs in ACCESSIBILITY-STANDARDS.md's contrast checklist using devtools
 
-test('reset returns to fresh puzzle state', async ({ page }) => {
-  await page.goto('/?autoComplete=true')
-  await page.click('button:has-text("Play again")')
-  await expect(page.getByRole('dialog')).not.toBeVisible()
-  const count = await page.locator('[data-testid="tray-piece"]').count()
-  expect(count).toBeGreaterThan(0)
-})
-```
+### Phase 2 — Level Library + Completion Flow
+
+- [ ] All 14 levels load without console errors and render correctly at 375px, 768px, 1280px
+- [ ] Timer starts on first drag, stops on final lock, and displays MM:SS correctly
+- [ ] Completion card shows on `state.complete`, traps focus, and Escape returns focus to the canvas
+- [ ] Copy link writes to the clipboard and shows "Copied!" feedback
+- [ ] PNG download works; if `html-to-image` fails, the card still shows without crashing
+- [ ] OG image renders correctly when the share URL is pasted into Slack or Twitter
+- [ ] Visiting the next UTC day shows a different level
+
+### Phase 3 — Streak + Persistence
+
+- [ ] Play on consecutive days (or simulate via system clock) — streak increments correctly
+- [ ] Skip a day — streak resets to 1 on the next play
+- [ ] Revisit a completed puzzle the same day — completion card shows immediately
+- [ ] Clear localStorage — streak resets cleanly, no crash
+- [ ] Private/incognito mode with storage disabled — game still works, streak shows 0
+
+### Phase 4 — Polish & Performance
+
+- [ ] Lighthouse Performance ≥ 90, Accessibility ≥ 95 (desktop and mobile)
+- [ ] Full keyboard play-through on all 14 levels
+- [ ] VoiceOver spot-check (macOS Safari)
+- [ ] Cross-browser drag: Chrome, Firefox, Safari desktop; iOS Safari and Android Chrome touch
+- [ ] No console errors across any of the 14 levels
 
 ---
 
@@ -227,14 +245,14 @@ test('reset returns to fresh puzzle state', async ({ page }) => {
 export function buildMockLevel(): Level {
   return {
     id: 'test-level-01',
-    kit: 'interior',
+    kit: 'interior-kit',
     name: 'Test Room',
     backgroundClass: 'bg-[#e8ddd2]',
     pieces: [
       {
         id: 'chair',
         label: 'Chair',
-        kitbitzId: 'interior-chair-test',
+        kitbitzId: 'interior-kit:ChairTest@2x',
         svgUrl: '',
         target: { x: 50, y: 50, w: 10, h: 15 },
         snapRadius: 5,
@@ -244,25 +262,25 @@ export function buildMockLevel(): Level {
   }
 }
 export const mockSVGs: Record<string, string> = {
-  'interior-chair-test': '<svg width="100%" height="100%"><rect fill="#ccc" width="100" height="100"/></svg>',
+  'interior-kit:ChairTest@2x': '<svg width="100%" height="100%"><rect fill="#ccc" width="100" height="100"/></svg>',
 }
 ```
+
+Kitbitz asset IDs always follow the real catalog format `[kit-slug]-kit:AssetName@2x` (e.g. `interior-kit:ArmchairFront-Textile-V-M-Teal500@2x`) — never the placeholder `interior-armchair-purple` style. Never invent an ID: retrieve real ones via `search_illustrations` / `curate_scene` / `get_illustration` against the live MCP endpoint, and use that exact string.
 
 ---
 
 ## Phase Testing Requirements
 
-| Phase | Required |
-|-------|----------|
-| 1 | Unit: snap, level rotation, SVG normalize. Hook: usePuzzle, useKitbitz. Component: PiecesTray, DraggablePiece. E2E: keyboard play-through, MCP error. A11y: initial + mid-game. |
-| 2 | Unit: share URL, timer format. Hook: useTimer. Component: CompletionCard. E2E: completion, copy, reset. |
-| 3 | Unit: streak all edge cases. Hook: useStreak. E2E: streak on card. |
-| 4 | E2E: spot-check 3–4 levels. A11y: completion state. Cross-browser drag confirmed. |
+| Phase | Automated (Vitest) | Manual |
+|-------|---------------------|--------|
+| 1 | Unit: snap, level rotation (`computeLevelIndex`), SVG normalize. Hook: `usePuzzle` (including `keyboardPlace`), `useKitbitz`. Component: `PiecesTray`, `DraggablePiece`. | Drag, touch, keyboard play-through, MCP error + retry, responsive layout, screen reader spot-check, contrast — see Manual Testing Protocol above |
+| 2 | `levels.test.ts`: LEVELS-array integrity (14 levels, unique ids, kit distribution, animation classes) + deterministic `getTodaysLevel` (system time always pinned). `use-timer.test.ts`: start/stop/format (incl. M:SS edge cases)/double-start guard/reset. `share.test.ts`: `encodePuzzleURL` format, `captureSceneImage` null-on-failure. `completion-card.test.tsx`: elapsed time, copy-link clipboard write, Escape → onReset, reset button, PNG button shown/hidden by capture result. | Completion flow, copy link, PNG download, OG image unfurl, next-day rotation |
+| 3 | Unit: streak all edge cases. Hook: `useStreak`. | Streak across real/simulated days, localStorage-cleared reset, private-mode fallback |
+| 4 | — | Lighthouse, cross-browser drag, full keyboard play-through, VoiceOver spot-check |
 
 ```bash
 npm run test        # Vitest
-npm run test:e2e    # Playwright
-npm run test:a11y   # axe-core
 npm run type-check  # tsc --noEmit
 ```
 
@@ -278,128 +296,3 @@ Statements: 70%+  Branches: 65%+  Functions: 75%+
   lib/streak.ts       — persistence logic
   hooks/use-puzzle.ts — game state machine
 ```
-DB-DECISION-GUIDE.md
-md
-# Storage Decision Guide — Kitbitz Puzzle
-# No database. Two client-side stores: sessionStorage (SVG cache) and localStorage (streak).
-
----
-
-## There Is No Database
-
-No Prisma, no PostgreSQL, no Redis, no server-side data store.
-If you find yourself reaching for a database, stop — it's out of scope for v1.
-
----
-
-## sessionStorage — SVG Asset Cache
-
-Key format: `svg:{kitbitzId}` (e.g., `"svg:interior-armchair-purple"`)
-Value: normalized SVG markup string
-
-Write after normalizing, read before any MCP call, never explicitly cleared (auto-clears on tab close).
-
-```typescript
-// Write
-sessionStorage.setItem(`svg:${kitbitzId}`, normalizedSVG)
-
-// Read
-const cached = sessionStorage.getItem(`svg:${kitbitzId}`)
-if (cached && cached.startsWith('<svg')) return cached
-
-// Error handling
-try {
-  sessionStorage.setItem(`svg:${kitbitzId}`, svg)
-} catch {
-  console.error('[SVG cache] QuotaExceededError — continuing without cache')
-}
-```
-
----
-
-## localStorage — Streak and Completion State
-
-```typescript
-interface StreakData {
-  count: number
-  lastPlayedDate: string | null  // UTC 'YYYY-MM-DD' or null
-  todayComplete: boolean
-}
-// Key: 'kitbitz-streak'
-```
-
-Write once on puzzle completion. Never on reset.
-
-```typescript
-export function setStreak(): void {
-  const current = getStreak()
-  const todayUTC = getUTCDateString()
-
-  if (current.lastPlayedDate === todayUTC) {
-    writeStreak({ ...current, todayComplete: true })
-    return
-  }
-
-  const isConsecutive = current.lastPlayedDate === getUTCYesterdayString()
-  writeStreak({
-    count: isConsecutive ? current.count + 1 : 1,
-    lastPlayedDate: todayUTC,
-    todayComplete: true,
-  })
-}
-```
-
-Read with full validation:
-```typescript
-export function getStreak(): StreakData {
-  try {
-    const raw = localStorage.getItem('kitbitz-streak')
-    if (!raw) return DEFAULT_STREAK
-    const parsed = JSON.parse(raw)
-    if (
-      typeof parsed.count !== 'number' || parsed.count < 0 || parsed.count > 10000 ||
-      (parsed.lastPlayedDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(parsed.lastPlayedDate))
-    ) {
-      localStorage.removeItem('kitbitz-streak')
-      return DEFAULT_STREAK
-    }
-    return parsed
-  } catch {
-    return DEFAULT_STREAK
-  }
-}
-```
-
----
-
-## UTC Date Utilities
-
-```typescript
-export function getUTCDateString(date = new Date()): string {
-  return date.toISOString().split('T')[0]  // 'YYYY-MM-DD'
-}
-export function getUTCYesterdayString(): string {
-  const d = new Date()
-  d.setUTCDate(d.getUTCDate() - 1)
-  return d.toISOString().split('T')[0]
-}
-```
-
-Never use `toLocaleDateString()` for streak logic.
-
----
-
-## Storage Decision Table
-
-| Data | Store | Key | Cleared when |
-|------|-------|-----|--------------|
-| SVG markup | sessionStorage | `svg:{kitbitzId}` | Tab closes |
-| Streak + completion | localStorage | `kitbitz-streak` | Corruption only |
-| In-progress puzzle | **NOT STORED** | — | Page refresh resets (by design) |
-
----
-
-## v2 Database (If Needed)
-
-Vercel KV (Redis-compatible, edge-friendly) for leaderboard or server-side streaks.
-Do not add Prisma or PostgreSQL — the data model doesn't warrant it.

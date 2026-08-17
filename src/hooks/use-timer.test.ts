@@ -33,6 +33,20 @@ describe('useTimer', () => {
     expect(result.current.formattedTime).toBe('1:15')
   })
 
+  it('formats 65s as "1:05" — pads seconds under 10', () => {
+    const { result } = renderHook(() => useTimer())
+    act(() => result.current.startTimer())
+    act(() => vi.advanceTimersByTime(65000))
+    expect(result.current.formattedTime).toBe('1:05')
+  })
+
+  it('formats 59s as "0:59" — no leading zero on minutes', () => {
+    const { result } = renderHook(() => useTimer())
+    act(() => result.current.startTimer())
+    act(() => vi.advanceTimersByTime(59000))
+    expect(result.current.formattedTime).toBe('0:59')
+  })
+
   it('stops tracking after stopTimer', () => {
     const { result } = renderHook(() => useTimer())
     act(() => result.current.startTimer())

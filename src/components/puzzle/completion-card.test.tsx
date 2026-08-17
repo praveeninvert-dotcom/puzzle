@@ -33,6 +33,16 @@ describe('CompletionCard', () => {
     expect(onReset).toHaveBeenCalledTimes(1)
   })
 
+  it('calls onReset when Escape is pressed', async () => {
+    captureSceneImageMock.mockResolvedValue(null)
+    const onReset = vi.fn()
+    const user = userEvent.setup()
+    render(<CompletionCard elapsed={1000} level={level} onReset={onReset} />)
+
+    await user.keyboard('{Escape}')
+    expect(onReset).toHaveBeenCalledTimes(1)
+  })
+
   it('writes the share URL to the clipboard on copy click', async () => {
     captureSceneImageMock.mockResolvedValue(null)
     const user = userEvent.setup()
