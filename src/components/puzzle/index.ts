@@ -1,0 +1,5 @@
+export { ReferenceScene } from './reference-scene'
+export { PuzzleCanvas, CANVAS_DROPPABLE_ID } from './puzzle-canvas'
+export { PiecesTray } from './pieces-tray'
+export { DraggablePiece } from './draggable-piece'
+export { PuzzleShell } from './puzzle-shell'

@@ -1,0 +1,115 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import {
+  DndContext,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core'
+import { restrictToWindowEdges } from '@dnd-kit/modifiers'
+import { useKitbitz } from '@/hooks/use-kitbitz'
+import { usePuzzle } from '@/hooks/use-puzzle'
+import { getUTCDateString } from '@/lib/levels'
+import { LoadingSkeleton, ErrorState } from '@/components/ui'
+import { ReferenceScene } from './reference-scene'
+import { PuzzleCanvas, CANVAS_DROPPABLE_ID } from './puzzle-canvas'
+import { PiecesTray } from './pieces-tray'
+import type { Level, PuzzleState } from '@/types/puzzle'
+
+interface PuzzleShellProps {
+  level: Level
+}
+
+function formatTodayUTC(): string {
+  const isoDate = getUTCDateString()
+  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+function findNewlyLockedPiece(level: Level, prev: PuzzleState['pieces'], next: PuzzleState['pieces']) {
+  return level.pieces.find((piece) => prev[piece.id] !== 'locked' && next[piece.id] === 'locked')
+}
+
+export function PuzzleShell({ level }: PuzzleShellProps) {
+  const { svgs, isLoading, error, retry } = useKitbitz(level)
+  const { state, startDrag, dropPiece, keyboardPlace } = usePuzzle(level)
+  const canvasRef = useRef<HTMLDivElement>(null)
+  const prevPiecesRef = useRef<PuzzleState['pieces']>(state.pieces)
+  const [snapAnnouncement, setSnapAnnouncement] = useState('')
+
+  useEffect(() => {
+    const newlyLocked = findNewlyLockedPiece(level, prevPiecesRef.current, state.pieces)
+    if (newlyLocked) {
+      setSnapAnnouncement(`${newlyLocked.label} placed. ${state.lockedCount} of ${level.pieces.length} pieces in position.`)
+    }
+    prevPiecesRef.current = state.pieces
+  }, [state.pieces, state.lockedCount, level])
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 100, tolerance: 5 } }),
+  )
+
+  function handleDragStart(event: DragStartEvent) {
+    startDrag(String(event.active.id))
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const pieceId = String(event.active.id)
+    const canvasEl = canvasRef.current
+    const draggedRect = event.active.rect.current.translated
+
+    if (event.over?.id !== CANVAS_DROPPABLE_ID || !canvasEl || !draggedRect) {
+      return
+    }
+
+    const canvasRect = canvasEl.getBoundingClientRect()
+    const centerX = draggedRect.left + draggedRect.width / 2
+    const centerY = draggedRect.top + draggedRect.height / 2
+    const xPercent = ((centerX - canvasRect.left) / canvasRect.width) * 100
+    const yPercent = ((centerY - canvasRect.top) / canvasRect.height) * 100
+
+    dropPiece(pieceId, xPercent, yPercent)
+  }
+
+  return (
+    <div className="min-h-screen bg-bg flex flex-col items-center justify-center px-4 py-6">
+      <h1 className="text-2xl font-semibold text-text-primary mb-2">{level.name}</h1>
+      <p className="text-sm text-text-secondary mb-6">Kitbitz Puzzle · {formatTodayUTC()}</p>
+
+      {error ? (
+        <ErrorState onRetry={retry} message={error} className="w-full max-w-2xl" />
+      ) : isLoading ? (
+        <LoadingSkeleton className="max-w-3xl" />
+      ) : (
+        <DndContext
+          sensors={sensors}
+          modifiers={[restrictToWindowEdges]}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+        >
+          <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-[280px_1fr_280px] gap-4">
+            <ReferenceScene level={level} svgs={svgs} />
+            <PuzzleCanvas
+              ref={canvasRef}
+              level={level}
+              svgs={svgs}
+              state={state}
+              snapAnnouncement={snapAnnouncement}
+              onKeyboardPlace={keyboardPlace}
+            />
+            <PiecesTray level={level} svgs={svgs} state={state} onKeyboardPlace={keyboardPlace} />
+          </div>
+        </DndContext>
+      )}
+    </div>
+  )
+}
