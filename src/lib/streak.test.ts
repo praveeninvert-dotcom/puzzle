@@ -75,10 +75,10 @@ describe('streak', () => {
   })
 
   it('handles localStorage unavailable gracefully (no throw)', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    vi.spyOn(window.localStorage, 'getItem').mockImplementation(() => {
       throw new Error('SecurityError: storage unavailable')
     })
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
       throw new Error('SecurityError: storage unavailable')
     })
 
