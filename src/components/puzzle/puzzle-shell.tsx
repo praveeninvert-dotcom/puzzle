@@ -46,10 +46,11 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
   const { svgs, isLoading, error, retry } = useKitbitz(level)
   const { state, startDrag, dropPiece, keyboardPlace, reset: resetPuzzle } = usePuzzle(level)
   const { elapsed, formattedTime, isRunning, startTimer, stopTimer, reset: resetTimer } = useTimer()
-  const { streak, recordCompletion } = useStreak()
+  const { streak, todayComplete, recordCompletion } = useStreak()
   const canvasRef = useRef<HTMLDivElement>(null)
   const prevPiecesRef = useRef<PuzzleState['pieces']>(state.pieces)
   const [snapAnnouncement, setSnapAnnouncement] = useState('')
+  const [forcePlay, setForcePlay] = useState(false)
 
   useEffect(() => {
     const newlyLocked = findNewlyLockedPiece(level, prevPiecesRef.current, state.pieces)
@@ -103,6 +104,22 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
     resetPuzzle()
     resetTimer()
     canvasRef.current?.focus()
+  }
+
+  // Session-only override: lets "Play again" load the normal puzzle flow
+  // without touching localStorage or the streak itself (R-043).
+  const showAlreadyPlayed = todayComplete && !forcePlay
+
+  if (showAlreadyPlayed) {
+    return (
+      <div className="min-h-screen bg-bg flex flex-col items-center justify-center px-4 py-6">
+        <h1 className="text-2xl font-semibold text-text-primary mb-2">{level.name}</h1>
+        <p className="text-sm text-text-secondary mb-6">Kitbitz Puzzle · {formatTodayUTC()}</p>
+        <div className="relative w-full max-w-md aspect-[2/1]">
+          <CompletionCard elapsed={0} level={level} streak={streak} onReset={() => setForcePlay(true)} />
+        </div>
+      </div>
+    )
   }
 
   return (

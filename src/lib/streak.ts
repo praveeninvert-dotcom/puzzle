@@ -8,7 +8,7 @@ const STREAK_KEY = 'kitbitz-streak'
 const MAX_COUNT = 10000
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
-const DEFAULT_STREAK: StreakData = { count: 0, lastPlayedDate: null, todayComplete: false }
+export const DEFAULT_STREAK: StreakData = { count: 0, lastPlayedDate: null, todayComplete: false }
 
 export function getUTCDateString(date: Date = new Date()): string {
   const isoDate = date.toISOString().split('T')[0]
