@@ -39,7 +39,9 @@ Every tray piece must support keyboard placement via Enter:
 </button>
 ```
 
-After keyboard placement, focus moves to the next unplaced tray piece automatically.
+After keyboard placement, focus moves to the next unplaced tray piece automatically. This must be handled explicitly — don't rely on browser-default focus behavior after removing the focused element from the DOM, which is inconsistent across browsers (observed directly: after `blur()`-then-remove, some browsers resume sequential Tab navigation from the removed element's former position rather than the top of the document, silently skipping pieces).
+
+Implemented in `PiecesTray`: a `useEffect` watches the tray piece count, and when it drops (a piece just locked or was picked up), it calls `.focus()` on the first remaining tray button.
 
 ---
 
@@ -122,36 +124,14 @@ white on --color-purple (#5a3d8a) → verify ≥ 4.5:1
 
 ---
 
-## Automated A11y Testing
+## Manual A11y Testing
 
-```typescript
-// playwright/tests/a11y.spec.ts
-import { test, expect } from '@playwright/test'
-import AxeBuilder from '@axe-core/playwright'
+There is no automated E2E or axe-core runner in this project — accessibility is verified by hand in a real browser. Before marking a phase complete, run the relevant checklist in TESTING-STANDARDS.md's Manual Testing Protocol, which covers:
 
-test.describe('Accessibility', () => {
-  test('initial load state', async ({ page }) => {
-    await page.goto('/')
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
-    expect(results.violations).toEqual([])
-  })
-
-  test('mid-game state', async ({ page }) => {
-    await page.goto('/')
-    await page.waitForSelector('[aria-label*="drag"]')
-    await page.keyboard.press('Tab')
-    await page.keyboard.press('Enter')
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
-    expect(results.violations).toEqual([])
-  })
-
-  test('completion card state', async ({ page }) => {
-    await page.goto('/?autoComplete=true')
-    const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze()
-    expect(results.violations).toEqual([])
-  })
-})
-```
+- An axe DevTools (or equivalent) scan at initial load, mid-game (one piece placed via keyboard), and — once built — the completion-card state
+- A full keyboard-only play-through (Tab to first piece, Enter to place, focus auto-advancing to the next unplaced piece)
+- A VoiceOver (or equivalent screen reader) spot-check of the skip link, tray piece labels, and `aria-live` snap announcements
+- The contrast checklist above, spot-checked in devtools
 
 ---
 

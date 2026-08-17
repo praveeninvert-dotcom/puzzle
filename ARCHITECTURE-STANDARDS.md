@@ -76,12 +76,6 @@ kitbitz-puzzle/
 ├── styles/
 │ └── animations.css ← All @keyframes + animation classes
 │
-├── playwright/
-│ ├── tests/
-│ │ ├── puzzle.spec.ts ← E2E: full drag-to-complete flow
-│ │ └── a11y.spec.ts ← axe-core scan across puzzle states
-│ └── fixtures/
-│
 ├── public/
 │ └── (static assets only — no SVG files, those come from Kitbitz MCP)
 │
@@ -112,7 +106,7 @@ Library modules → [name].ts under src/lib/
 Animation classes → .anim-[action] (e.g., .anim-bounce-in, .anim-sway)
 Level IDs → [kit]-[scene]-[index] (e.g., interior-living-01)
 Piece IDs → [object-name] within a level (e.g., armchair, sofa)
-Kitbitz asset IDs → [kit]-[object]-[variant] (e.g., interior-armchair-purple)
+Kitbitz asset IDs → the real catalog format is [kit-slug]-kit:AssetName@2x (e.g., interior-kit:ArmchairFront-Textile-V-M-Teal500@2x) — always retrieve the exact ID live via search_illustrations / curate_scene / get_illustration against the MCP endpoint, never guess or hand-write one
 
 
 ### Variables and Functions
@@ -212,7 +206,7 @@ snapRadius: 4.5  // 4.5% of canvas width
 ## Asset Pipeline
 
 Level config (levels.ts)
-kitbitzId: 'interior-armchair-purple'
+kitbitzId: 'interior-kit:ArmchairFront-Textile-V-M-Teal500@2x'
 ↓
 useKitbitz hook
 

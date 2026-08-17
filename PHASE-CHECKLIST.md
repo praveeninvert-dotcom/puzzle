@@ -30,13 +30,15 @@ Review
 
 ## Phase 1: Foundation + Puzzle Mechanic
 
+**Status: ✅ COMPLETE** — see ROADMAP.md's Phase 1 section for the verified deviations from the original plan (real Kitbitz asset ID format, CSP host, manual-only E2E testing, `computeLevelIndex` rotation testing, and explicit keyboard focus management).
+
 Project Setup
 □ Next.js 15 + TypeScript strict — npm run dev works
 □ Tailwind configured with color tokens from DESIGN-SYSTEM.md
 □ @dnd-kit/core + @dnd-kit/modifiers installed
 □ html-to-image installed
 □ styles/animations.css created and imported in globals.css
-□ Vitest + Playwright configured
+□ Vitest configured (E2E and a11y are manual — see TESTING-STANDARDS.md's Manual Testing Protocol)
 
 Types and Core Lib
 □ types/puzzle.ts: PieceConfig, Level, PuzzleState, PieceState defined
