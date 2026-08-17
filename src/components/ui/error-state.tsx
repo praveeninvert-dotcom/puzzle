@@ -4,11 +4,16 @@ interface ErrorStateProps {
   onRetry: () => void
   message?: string
   className?: string
+  id?: string
 }
 
-export function ErrorState({ onRetry, message, className }: ErrorStateProps) {
+export function ErrorState({ onRetry, message, className, id }: ErrorStateProps) {
   return (
     <div
+      id={id}
+      // Doubles as the skip-link's landing target when the puzzle fails to
+      // load, so it needs to be programmatically focusable.
+      tabIndex={id ? -1 : undefined}
       role="alert"
       className={cn(
         'flex flex-col items-center justify-center gap-3 p-8 text-center rounded-xl bg-error-bg border border-error/20',

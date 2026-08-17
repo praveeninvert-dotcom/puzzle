@@ -130,7 +130,7 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
         <div aria-live="polite" aria-atomic="true" className="sr-only">
           {statusAnnouncement}
         </div>
-        <div className="relative w-full max-w-md aspect-[2/1]">
+        <div id="puzzle-canvas" tabIndex={-1} className="relative w-full max-w-md aspect-[2/1]">
           <CompletionCard elapsed={0} level={level} streak={streak} onReset={() => setForcePlay(true)} />
         </div>
       </div>
@@ -146,9 +146,9 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
       </div>
 
       {error ? (
-        <ErrorState onRetry={retry} message={error} className="w-full max-w-2xl" />
+        <ErrorState id="puzzle-canvas" onRetry={retry} message={error} className="w-full max-w-2xl" />
       ) : isLoading ? (
-        <LoadingSkeleton className="max-w-3xl" />
+        <LoadingSkeleton id="puzzle-canvas" className="max-w-3xl" />
       ) : (
         <DndContext
           sensors={sensors}

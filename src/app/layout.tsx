@@ -17,6 +17,16 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={geist.variable}>
+      <head>
+        {/*
+          Puzzle SVGs are fetched client-side from these origins on load
+          (see lib/kitbitz.ts) and are the effective LCP-blocking resource
+          in this no-backend architecture — preconnect lets the handshake
+          happen in parallel with JS parse/hydrate instead of after.
+        */}
+        <link rel="preconnect" href="https://kitbitz.art" crossOrigin="anonymous" />
+        <link rel="preconnect" href="https://raw.githubusercontent.com" crossOrigin="anonymous" />
+      </head>
       <body className="font-sans antialiased">
         <a
           href="#puzzle-canvas"
@@ -24,7 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         >
           Skip to puzzle
         </a>
-        {children}
+        <main>{children}</main>
       </body>
     </html>
   )
