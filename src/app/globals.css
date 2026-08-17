@@ -1,0 +1,67 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import '../../styles/animations.css';
+
+:root {
+  /* Brand */
+  --color-purple: #5a3d8a;
+  --color-purple-light: #7c5cb8;
+  --color-purple-muted: #e8e0f5;
+
+  /* Surface */
+  --color-bg: #f5f0eb;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #f0ebe4;
+
+  /* Text */
+  --color-text-primary: #1a1410;
+  --color-text-secondary: #6b5f56;
+  --color-text-muted: #9e8f84;
+
+  /* Semantic */
+  --color-success: #2d7a4f;
+  --color-success-bg: #e6f4ed;
+  --color-error: #c0392b;
+  --color-error-bg: #fdecea;
+
+  /* Puzzle UI */
+  --color-ghost: rgba(90, 61, 138, 0.18);
+  --color-ghost-border: rgba(90, 61, 138, 0.4);
+  --color-snap-flash: rgba(90, 61, 138, 0.6);
+
+  /* Border */
+  --color-border: #ddd5cb;
+  --color-border-subtle: #ece6e0;
+
+  /* Focus ring */
+  --color-ring: #5a3d8a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text-primary);
+}
+
+.puzzle-canvas {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.pieces-tray {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  gap: 8px;
+  padding: 12px;
+  background: var(--color-surface-1);
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+}

@@ -1,0 +1,125 @@
+/* Entrance animations — played once when a piece locks into place */
+.anim-bounce-in {
+  animation: bounceIn 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+.anim-settle {
+  animation: settle 0.35s ease-out both;
+}
+.anim-drop-in {
+  animation: dropIn 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.anim-slide-up {
+  animation: slideUp 0.3s ease-out both;
+}
+.anim-spin-in {
+  animation: spinIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes bounceIn {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes settle {
+  0% {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+@keyframes dropIn {
+  0% {
+    transform: translateY(-20px) scale(0.9);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+@keyframes slideUp {
+  0% {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+@keyframes spinIn {
+  0% {
+    transform: rotate(-15deg) scale(0.8);
+    opacity: 0;
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+/* Ambient animations — looped, applied once the whole scene wakes up on completion */
+.anim-sway {
+  animation: sway 3s ease-in-out infinite;
+}
+.anim-breathe {
+  animation: breathe 4s ease-in-out infinite;
+}
+.anim-pulse-soft {
+  animation: pulseSoft 3.5s ease-in-out infinite;
+}
+.anim-none {
+  animation: none;
+}
+
+@keyframes sway {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+}
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+@keyframes pulseSoft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+/* UI animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.animate-fade-in {
+  animation: fadeIn 0.25s ease-out both;
+}
