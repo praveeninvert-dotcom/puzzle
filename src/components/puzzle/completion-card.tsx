@@ -60,7 +60,7 @@ export function CompletionCard({ elapsed, level, onReset, className }: Completio
   }, [onReset])
 
   async function handleCopyLink() {
-    const url = encodePuzzleURL(getUTCDateString())
+    const url = `${encodePuzzleURL(getUTCDateString())}&name=${encodeURIComponent(level.name)}`
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)

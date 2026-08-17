@@ -54,6 +54,7 @@ describe('CompletionCard', () => {
     await user.click(screen.getByRole('button', { name: /copy link/i }))
     expect(writeTextSpy).toHaveBeenCalledTimes(1)
     expect(writeTextSpy).toHaveBeenCalledWith(expect.stringContaining('/?puzzle='))
+    expect(writeTextSpy).toHaveBeenCalledWith(expect.stringContaining(`name=${encodeURIComponent(level.name)}`))
     await waitFor(() => expect(screen.getByRole('button', { name: /copied!/i })).toBeInTheDocument())
   })
 
