@@ -5,6 +5,12 @@
 @import '../../styles/animations.css';
 
 :root {
+  /* DESIGN-SYSTEM.md: light-mode-first, no dark mode in v1. Without this,
+     browsers auto-darken native UI (scrollbars, focus rings) under a dark
+     OS theme even though every color here is a fixed, non-media-queried
+     token — this keeps that native chrome consistent with the palette. */
+  color-scheme: light;
+
   /* Brand */
   --color-purple: #5a3d8a;
   --color-purple-light: #7c5cb8;
