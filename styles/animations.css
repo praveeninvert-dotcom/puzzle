@@ -111,6 +111,12 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  [class*='anim-'] {
+    animation: none;
+  }
+}
+
 /* UI animations */
 @keyframes fadeIn {
   from {
