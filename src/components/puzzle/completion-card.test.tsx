@@ -1,0 +1,64 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { CompletionCard } from './completion-card'
+import { buildMockLevel } from '@/test/helpers'
+
+const captureSceneImageMock = vi.fn()
+vi.mock('@/lib/share', () => ({
+  encodePuzzleURL: vi.fn((date: string) => `https://kitbitz-puzzle.vercel.app/?puzzle=${date}`),
+  captureSceneImage: (...args: unknown[]) => captureSceneImageMock(...args),
+}))
+
+const level = buildMockLevel()
+
+describe('CompletionCard', () => {
+  beforeEach(() => {
+    captureSceneImageMock.mockReset()
+  })
+
+  it('renders the elapsed time formatted as M:SS', async () => {
+    captureSceneImageMock.mockResolvedValue(null)
+    render(<CompletionCard elapsed={75000} level={level} onReset={vi.fn()} />)
+    expect(screen.getByText('1:15')).toBeInTheDocument()
+  })
+
+  it('calls onReset when the reset button is clicked', async () => {
+    captureSceneImageMock.mockResolvedValue(null)
+    const onReset = vi.fn()
+    const user = userEvent.setup()
+    render(<CompletionCard elapsed={1000} level={level} onReset={onReset} />)
+
+    await user.click(screen.getByRole('button', { name: /play again/i }))
+    expect(onReset).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes the share URL to the clipboard on copy click', async () => {
+    captureSceneImageMock.mockResolvedValue(null)
+    const user = userEvent.setup()
+    // userEvent.setup() installs its own Clipboard stub on navigator.clipboard;
+    // spy on it post-setup rather than pre-defining the property, which it clobbers.
+    const writeTextSpy = vi.spyOn(navigator.clipboard, 'writeText')
+    render(<CompletionCard elapsed={1000} level={level} onReset={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: /copy link/i }))
+    expect(writeTextSpy).toHaveBeenCalledTimes(1)
+    expect(writeTextSpy).toHaveBeenCalledWith(expect.stringContaining('/?puzzle='))
+    await waitFor(() => expect(screen.getByRole('button', { name: /copied!/i })).toBeInTheDocument())
+  })
+
+  it('hides the PNG download button when captureSceneImage returns null', async () => {
+    captureSceneImageMock.mockResolvedValue(null)
+    render(<CompletionCard elapsed={1000} level={level} onReset={vi.fn()} />)
+
+    await waitFor(() => expect(captureSceneImageMock).toHaveBeenCalledWith('puzzle-canvas'))
+    expect(screen.queryByRole('button', { name: /download png/i })).not.toBeInTheDocument()
+  })
+
+  it('shows the PNG download button when captureSceneImage succeeds', async () => {
+    captureSceneImageMock.mockResolvedValue('data:image/png;base64,abc123')
+    render(<CompletionCard elapsed={1000} level={level} onReset={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /download png/i })).toBeInTheDocument())
+  })
+})
