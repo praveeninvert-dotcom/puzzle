@@ -73,6 +73,11 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
     startDrag(String(event.active.id))
   }
 
+  function handleKeyboardPlace(pieceId: string) {
+    if (!isRunning) startTimer()
+    keyboardPlace(pieceId)
+  }
+
   function handleDragEnd(event: DragEndEvent) {
     const pieceId = String(event.active.id)
     const canvasEl = canvasRef.current
@@ -122,11 +127,11 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
                 svgs={svgs}
                 state={state}
                 snapAnnouncement={snapAnnouncement}
-                onKeyboardPlace={keyboardPlace}
+                onKeyboardPlace={handleKeyboardPlace}
               />
               {state.complete && <CompletionCard elapsed={elapsed} level={level} onReset={handleReset} />}
             </div>
-            <PiecesTray level={level} svgs={svgs} state={state} onKeyboardPlace={keyboardPlace} />
+            <PiecesTray level={level} svgs={svgs} state={state} onKeyboardPlace={handleKeyboardPlace} />
           </div>
           <TimerDisplay formattedTime={formattedTime} className="mt-4 text-sm font-medium text-text-secondary tabular-nums" />
         </DndContext>
