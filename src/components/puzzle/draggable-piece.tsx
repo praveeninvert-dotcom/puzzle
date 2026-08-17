@@ -49,7 +49,12 @@ export function DraggablePiece({ piece, svgMarkup, state, onKeyboardPlace }: Dra
         }
       }}
     >
-      <div className="w-full h-16" dangerouslySetInnerHTML={{ __html: svgMarkup }} />
+      <div
+        role="img"
+        aria-label={`${piece.label} puzzle piece`}
+        className="w-full h-16"
+        dangerouslySetInnerHTML={{ __html: svgMarkup }}
+      />
     </button>
   )
 }

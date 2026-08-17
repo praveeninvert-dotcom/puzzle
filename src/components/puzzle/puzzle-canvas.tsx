@@ -81,7 +81,12 @@ function PlacedPiece({ pieceId, label, svgMarkup, target, position, onKeyboardPl
         }
       }}
     >
-      <div className="w-full h-full" dangerouslySetInnerHTML={{ __html: svgMarkup }} />
+      <div
+        role="img"
+        aria-label={`${label} puzzle piece`}
+        className="w-full h-full"
+        dangerouslySetInnerHTML={{ __html: svgMarkup }}
+      />
     </button>
   )
 }
@@ -98,7 +103,7 @@ function LockedPiece({ label, svgMarkup, target, entranceAnimation, ambientAnima
   return (
     <div
       role="img"
-      aria-label={`${label} — placed`}
+      aria-label={`${label} puzzle piece, placed`}
       className={cn('absolute', entranceAnimation, ambientAnimation)}
       style={{
         left: `${target.x}%`,

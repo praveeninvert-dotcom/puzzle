@@ -50,6 +50,7 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
   const canvasRef = useRef<HTMLDivElement>(null)
   const prevPiecesRef = useRef<PuzzleState['pieces']>(state.pieces)
   const [snapAnnouncement, setSnapAnnouncement] = useState('')
+  const [statusAnnouncement, setStatusAnnouncement] = useState('')
   const [forcePlay, setForcePlay] = useState(false)
 
   useEffect(() => {
@@ -61,11 +62,22 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
   }, [state.pieces, state.lockedCount, level])
 
   useEffect(() => {
+    if (error) {
+      setStatusAnnouncement(`Error loading puzzle: ${error}`)
+    } else if (isLoading) {
+      setStatusAnnouncement('Loading puzzle…')
+    } else {
+      setStatusAnnouncement(`${level.name} loaded. ${level.pieces.length} pieces to place.`)
+    }
+  }, [isLoading, error, level])
+
+  useEffect(() => {
     if (state.complete) {
       stopTimer()
       recordCompletion()
+      setStatusAnnouncement(`Puzzle complete! You finished in ${formattedTime}.`)
     }
-  }, [state.complete, stopTimer, recordCompletion])
+  }, [state.complete, stopTimer, recordCompletion, formattedTime])
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -115,6 +127,9 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
       <div className="min-h-screen bg-bg flex flex-col items-center justify-center px-4 py-6">
         <h1 className="text-2xl font-semibold text-text-primary mb-2">{level.name}</h1>
         <p className="text-sm text-text-secondary mb-6">Kitbitz Puzzle · {formatTodayUTC()}</p>
+        <div aria-live="polite" aria-atomic="true" className="sr-only">
+          {statusAnnouncement}
+        </div>
         <div className="relative w-full max-w-md aspect-[2/1]">
           <CompletionCard elapsed={0} level={level} streak={streak} onReset={() => setForcePlay(true)} />
         </div>
@@ -126,6 +141,9 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
     <div className="min-h-screen bg-bg flex flex-col items-center justify-center px-4 py-6">
       <h1 className="text-2xl font-semibold text-text-primary mb-2">{level.name}</h1>
       <p className="text-sm text-text-secondary mb-6">Kitbitz Puzzle · {formatTodayUTC()}</p>
+      <div aria-live="polite" aria-atomic="true" className="sr-only">
+        {statusAnnouncement}
+      </div>
 
       {error ? (
         <ErrorState onRetry={retry} message={error} className="w-full max-w-2xl" />

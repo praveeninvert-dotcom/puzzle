@@ -10,7 +10,7 @@ interface ReferenceSceneProps {
 export function ReferenceScene({ level, svgs, className }: ReferenceSceneProps) {
   return (
     <figure
-      aria-label="Target room — arrange your pieces to match this"
+      aria-label="Target room layout"
       className={cn('rounded-xl overflow-hidden border border-border', className)}
     >
       <div className={cn('puzzle-canvas relative', level.backgroundClass)} aria-hidden="true">
