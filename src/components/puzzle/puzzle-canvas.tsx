@@ -123,7 +123,12 @@ export const PuzzleCanvas = forwardRef<HTMLDivElement, PuzzleCanvasProps>(functi
       role="region"
       aria-label="Puzzle canvas — drop furniture pieces here"
       id="puzzle-canvas"
-      className={cn('puzzle-canvas', level.backgroundClass, className)}
+      tabIndex={-1}
+      className={cn(
+        'puzzle-canvas focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+        level.backgroundClass,
+        className,
+      )}
       ref={(node) => {
         setNodeRef(node)
         if (typeof ref === 'function') ref(node)

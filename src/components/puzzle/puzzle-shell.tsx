@@ -20,6 +20,7 @@ import { ReferenceScene } from './reference-scene'
 import { PuzzleCanvas, CANVAS_DROPPABLE_ID } from './puzzle-canvas'
 import { PiecesTray } from './pieces-tray'
 import { TimerDisplay } from './timer-display'
+import { CompletionCard } from './completion-card'
 import type { Level, PuzzleState } from '@/types/puzzle'
 
 interface PuzzleShellProps {
@@ -42,8 +43,8 @@ function findNewlyLockedPiece(level: Level, prev: PuzzleState['pieces'], next: P
 
 export function PuzzleShell({ level }: PuzzleShellProps) {
   const { svgs, isLoading, error, retry } = useKitbitz(level)
-  const { state, startDrag, dropPiece, keyboardPlace } = usePuzzle(level)
-  const { formattedTime, isRunning, startTimer, stopTimer } = useTimer()
+  const { state, startDrag, dropPiece, keyboardPlace, reset: resetPuzzle } = usePuzzle(level)
+  const { elapsed, formattedTime, isRunning, startTimer, stopTimer, reset: resetTimer } = useTimer()
   const canvasRef = useRef<HTMLDivElement>(null)
   const prevPiecesRef = useRef<PuzzleState['pieces']>(state.pieces)
   const [snapAnnouncement, setSnapAnnouncement] = useState('')
@@ -90,6 +91,12 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
     dropPiece(pieceId, xPercent, yPercent)
   }
 
+  function handleReset() {
+    resetPuzzle()
+    resetTimer()
+    canvasRef.current?.focus()
+  }
+
   return (
     <div className="min-h-screen bg-bg flex flex-col items-center justify-center px-4 py-6">
       <h1 className="text-2xl font-semibold text-text-primary mb-2">{level.name}</h1>
@@ -108,14 +115,17 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
         >
           <div className="w-full max-w-6xl grid grid-cols-1 lg:grid-cols-[280px_1fr_280px] gap-4">
             <ReferenceScene level={level} svgs={svgs} />
-            <PuzzleCanvas
-              ref={canvasRef}
-              level={level}
-              svgs={svgs}
-              state={state}
-              snapAnnouncement={snapAnnouncement}
-              onKeyboardPlace={keyboardPlace}
-            />
+            <div className="relative">
+              <PuzzleCanvas
+                ref={canvasRef}
+                level={level}
+                svgs={svgs}
+                state={state}
+                snapAnnouncement={snapAnnouncement}
+                onKeyboardPlace={keyboardPlace}
+              />
+              {state.complete && <CompletionCard elapsed={elapsed} level={level} onReset={handleReset} />}
+            </div>
             <PiecesTray level={level} svgs={svgs} state={state} onKeyboardPlace={keyboardPlace} />
           </div>
           <TimerDisplay formattedTime={formattedTime} className="mt-4 text-sm font-medium text-text-secondary tabular-nums" />
