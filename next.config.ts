@@ -7,12 +7,22 @@ import path from 'node:path'
  * against the live MCP endpoint on 2026-08-17. SECURITY-STANDARDS.md's original
  * cdn.kitbitz.art-only policy would silently block every SVG fetch.
  */
+/**
+ * Next.js dev mode's HMR runtime evaluates code via eval(), which the
+ * production-hardened script-src below blocks outright — the entire
+ * client bundle fails to execute in dev, leaving a static, unhydrated
+ * page. 'unsafe-eval' is added only outside production so `npm run dev`
+ * is actually testable in a real browser; the deployed CSP is unchanged.
+ */
+const scriptSrc =
+  process.env.NODE_ENV === 'production' ? "script-src 'self' 'unsafe-inline'" : "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+
 const securityHeaders = [
   {
     key: 'Content-Security-Policy',
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline'",
+      scriptSrc,
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob:",
       "connect-src 'self' https://kitbitz.art https://raw.githubusercontent.com",
