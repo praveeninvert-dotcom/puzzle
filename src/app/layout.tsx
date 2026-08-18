@@ -29,7 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           happen in parallel with JS parse/hydrate instead of after.
         */}
         <link rel="preconnect" href="https://kitbitz.art" crossOrigin="anonymous" />
-        <link rel="preconnect" href="https://raw.githubusercontent.com" crossOrigin="anonymous" />
+        <link rel="preconnect" href="https://assets.kitbitz.art" crossOrigin="anonymous" />
       </head>
       <body className="font-sans antialiased">
         <a

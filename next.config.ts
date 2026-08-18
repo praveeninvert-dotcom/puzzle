@@ -5,10 +5,11 @@ import bundleAnalyzer from '@next/bundle-analyzer'
 const withBundleAnalyzer = bundleAnalyzer({ enabled: process.env.ANALYZE === 'true' })
 
 /**
- * connect-src includes raw.githubusercontent.com (not just kitbitz.art) because
- * prepare_asset_pack resolves SVGs to raw.githubusercontent.com CDN URLs — verified
- * against the live MCP endpoint on 2026-08-17. SECURITY-STANDARDS.md's original
- * cdn.kitbitz.art-only policy would silently block every SVG fetch.
+ * connect-src and img-src include assets.kitbitz.art (not just kitbitz.art) because
+ * prepare_asset_pack resolves SVGs to assets.kitbitz.art CDN URLs — verified against
+ * the live MCP endpoint on 2026-08-18, after Kitbitz migrated off raw.githubusercontent.com.
+ * SECURITY-STANDARDS.md's original cdn.kitbitz.art-only policy would silently block every
+ * SVG fetch.
  */
 /**
  * Next.js dev mode's HMR runtime evaluates code via eval(), which the
@@ -27,8 +28,8 @@ const securityHeaders = [
       "default-src 'self'",
       scriptSrc,
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob:",
-      "connect-src 'self' https://kitbitz.art https://raw.githubusercontent.com",
+      "img-src 'self' data: blob: https://assets.kitbitz.art",
+      "connect-src 'self' https://kitbitz.art https://assets.kitbitz.art",
       "font-src 'self' https://fonts.gstatic.com",
     ].join('; '),
   },

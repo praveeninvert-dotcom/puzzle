@@ -18,7 +18,7 @@ export async function mockKitbitzAssets(page: Page): Promise<void> {
     const result = {
       files: assetIds.map((assetId) => ({
         assetId,
-        sourceUrl: `https://raw.githubusercontent.com/mock/${encodeURIComponent(assetId)}.svg`,
+        sourceUrl: `https://assets.kitbitz.art/mock/${encodeURIComponent(assetId)}.svg`,
       })),
       unavailable: [],
     }
@@ -33,7 +33,7 @@ export async function mockKitbitzAssets(page: Page): Promise<void> {
     })
   })
 
-  await page.route('https://raw.githubusercontent.com/mock/**', async (route) => {
+  await page.route('https://assets.kitbitz.art/mock/**', async (route) => {
     await route.fulfill({ status: 200, contentType: 'image/svg+xml', body: MOCK_SVG })
   })
 }
