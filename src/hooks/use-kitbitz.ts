@@ -6,6 +6,13 @@ import type { Level } from '@/types/puzzle'
 
 const SESSION_CACHE_PREFIX = 'svg:'
 
+/**
+ * City-kit scene backgrounds tile this pavement SVG as a repeating CSS
+ * background (see scene-background.tsx). Verified live against
+ * search_illustrations on 2026-08-18 — real catalog asset ID, not a guess.
+ */
+export const CITY_PAVEMENT_ASSET_ID = 'city-kit:Street tiles city@2x'
+
 interface UseKitbitzResult {
   svgs: Record<string, string>
   isLoading: boolean
@@ -51,14 +58,22 @@ export function useKitbitz(level: Level): UseKitbitzResult {
       setIsLoading(true)
       setError(null)
 
+      // City-kit levels batch the shared street-pavement tile into the same
+      // prepare_asset_pack call as the puzzle pieces (ARCHITECTURE-STANDARDS.md
+      // asset pipeline) — one round trip, cached the same way as any other asset.
+      const requestedIds =
+        level.kit === 'city-kit'
+          ? [...level.pieces.map((piece) => piece.kitbitzId), CITY_PAVEMENT_ASSET_ID]
+          : level.pieces.map((piece) => piece.kitbitzId)
+
       const cached: Record<string, string> = {}
       const missing: string[] = []
-      for (const piece of level.pieces) {
-        const hit = readCachedSVG(piece.kitbitzId)
+      for (const kitbitzId of requestedIds) {
+        const hit = readCachedSVG(kitbitzId)
         if (hit) {
-          cached[piece.kitbitzId] = hit
+          cached[kitbitzId] = hit
         } else {
-          missing.push(piece.kitbitzId)
+          missing.push(kitbitzId)
         }
       }
 

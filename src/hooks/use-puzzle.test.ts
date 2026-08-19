@@ -20,13 +20,39 @@ describe('usePuzzle', () => {
     expect(result.current.state.lockedCount).toBe(1)
   })
 
-  it('keeps piece as placed when dropped outside snapRadius', () => {
+  it('bounces piece back to tray when dropped outside snapRadius', () => {
     const level = buildMockLevel()
     const { result } = renderHook(() => usePuzzle(level))
     const piece = level.pieces[0]!
     act(() => result.current.dropPiece(piece.id, 0, 0))
-    expect(result.current.state.pieces[piece.id]).toBe('placed')
+    expect(result.current.state.pieces[piece.id]).toBe('tray')
     expect(result.current.state.lockedCount).toBe(0)
+  })
+
+  it('emits a wrongDrop event when a drop misses the target', () => {
+    const level = buildMockLevel()
+    const { result } = renderHook(() => usePuzzle(level))
+    const piece = level.pieces[0]!
+    expect(result.current.wrongDrop).toBeNull()
+    act(() => result.current.dropPiece(piece.id, 0, 0))
+    expect(result.current.wrongDrop).toEqual({ pieceId: piece.id, token: 1 })
+  })
+
+  it('increments the wrongDrop token on repeated misses of the same piece', () => {
+    const level = buildMockLevel()
+    const { result } = renderHook(() => usePuzzle(level))
+    const piece = level.pieces[0]!
+    act(() => result.current.dropPiece(piece.id, 0, 0))
+    act(() => result.current.dropPiece(piece.id, 0, 0))
+    expect(result.current.wrongDrop).toEqual({ pieceId: piece.id, token: 2 })
+  })
+
+  it('does not emit a wrongDrop event when the drop hits the target', () => {
+    const level = buildMockLevel()
+    const { result } = renderHook(() => usePuzzle(level))
+    const piece = level.pieces[0]!
+    act(() => result.current.dropPiece(piece.id, piece.target.x, piece.target.y))
+    expect(result.current.wrongDrop).toBeNull()
   })
 
   it('marks complete when all pieces locked', () => {
