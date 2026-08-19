@@ -270,3 +270,201 @@
     animation: anim-piece-place 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
   }
 }
+
+/* ================= Scene Memory — assembly, scatter, placement (Phase 6) ================= */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Piece enters from bottom */
+  @keyframes anim-enter-from-bottom {
+    0% {
+      transform: translateY(120%) rotate(0deg);
+      opacity: 0;
+    }
+    70% {
+      transform: translateY(-4%) rotate(0deg);
+      opacity: 1;
+    }
+    85% {
+      transform: translateY(2%) rotate(0deg);
+    }
+    100% {
+      transform: translateY(0) rotate(0deg);
+      opacity: 1;
+    }
+  }
+
+  /* Piece enters from top */
+  @keyframes anim-enter-from-top {
+    0% {
+      transform: translateY(-120%) rotate(-3deg);
+      opacity: 0;
+    }
+    70% {
+      transform: translateY(4%) rotate(0deg);
+      opacity: 1;
+    }
+    85% {
+      transform: translateY(-2%) rotate(0deg);
+    }
+    100% {
+      transform: translateY(0) rotate(0deg);
+      opacity: 1;
+    }
+  }
+
+  /* Piece enters from left */
+  @keyframes anim-enter-from-left {
+    0% {
+      transform: translateX(-120%) rotate(-5deg);
+      opacity: 0;
+    }
+    70% {
+      transform: translateX(3%) rotate(1deg);
+      opacity: 1;
+    }
+    85% {
+      transform: translateX(-1%) rotate(0deg);
+    }
+    100% {
+      transform: translateX(0) rotate(0deg);
+      opacity: 1;
+    }
+  }
+
+  /* Piece enters from right */
+  @keyframes anim-enter-from-right {
+    0% {
+      transform: translateX(120%) rotate(5deg);
+      opacity: 0;
+    }
+    70% {
+      transform: translateX(-3%) rotate(-1deg);
+      opacity: 1;
+    }
+    85% {
+      transform: translateX(1%) rotate(0deg);
+    }
+    100% {
+      transform: translateX(0) rotate(0deg);
+      opacity: 1;
+    }
+  }
+
+  /* Piece scatters off canvas */
+  @keyframes anim-scatter {
+    0% {
+      transform: scale(1) rotate(0deg);
+      opacity: 1;
+    }
+    30% {
+      transform: scale(1.1) rotate(var(--scatter-rotate, 15deg));
+      opacity: 1;
+    }
+    100% {
+      transform: scale(0.6) translate(var(--scatter-x, 150%), var(--scatter-y, -150%)) rotate(var(--scatter-rotate, 30deg));
+      opacity: 0;
+    }
+  }
+
+  /* Micro-bounce settle after entry */
+  @keyframes anim-settle-in {
+    0% {
+      transform: scale(1.08);
+    }
+    50% {
+      transform: scale(0.97);
+    }
+    75% {
+      transform: scale(1.02);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+
+  /* Wrong placement pulse — red tint, one flash */
+  @keyframes anim-wrong-pulse {
+    0% {
+      filter: brightness(1);
+    }
+    30% {
+      filter: brightness(0.7) sepia(1) saturate(3) hue-rotate(300deg);
+    }
+    100% {
+      filter: brightness(1);
+    }
+  }
+
+  /* Correct placement echo — brief brightness flash */
+  @keyframes anim-correct-flash {
+    0% {
+      filter: brightness(1);
+      transform: scale(1.1);
+    }
+    50% {
+      filter: brightness(1.4);
+      transform: scale(1.05);
+    }
+    100% {
+      filter: brightness(1);
+      transform: scale(1);
+    }
+  }
+
+  /* Selected piece lift from tray */
+  @keyframes anim-piece-select {
+    0% {
+      transform: scale(1);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    }
+    100% {
+      transform: scale(1.15);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+    }
+  }
+
+  /* Watch again button pulse */
+  @keyframes anim-watch-again-pulse {
+    0%,
+    100% {
+      opacity: 0.7;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.03);
+    }
+  }
+
+  .anim-enter-from-bottom {
+    animation: anim-enter-from-bottom 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .anim-enter-from-top {
+    animation: anim-enter-from-top 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .anim-enter-from-left {
+    animation: anim-enter-from-left 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .anim-enter-from-right {
+    animation: anim-enter-from-right 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  /* Duration must match SCATTER_ANIM_DURATION_MS in use-assembly.ts */
+  .anim-scatter {
+    animation: anim-scatter 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  }
+  .anim-settle-in {
+    animation: anim-settle-in 0.25s ease-out both;
+  }
+  .anim-wrong-pulse {
+    animation: anim-wrong-pulse 0.6s ease-in-out both;
+  }
+  .anim-correct-flash {
+    animation: anim-correct-flash 0.5s ease-out both;
+  }
+  .anim-piece-select {
+    animation: anim-piece-select 0.15s ease-out forwards;
+  }
+  .anim-watch-again-pulse {
+    animation: anim-watch-again-pulse 2s ease-in-out infinite;
+  }
+}
