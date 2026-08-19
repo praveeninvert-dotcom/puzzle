@@ -80,7 +80,7 @@ Accessibility
 □ Tray pieces: aria-label with drag + Enter instruction
 □ Snap events announced via aria-live
 □ Keyboard play-through: all pieces completable via Tab + Enter
-□ axe-core scan passes: initial load
+□ Manual axe DevTools (or equivalent) scan passes: initial load — see ACCESSIBILITY-STANDARDS.md's Manual A11y Testing
 
 Exit Criteria
 □ Drag all 5 pieces in level-01 to targets, entrance animations play
@@ -126,7 +126,7 @@ Share
 Accessibility
 □ Completion card focus trap verified
 □ Escape returns focus to canvas region
-□ axe-core scan passes: completion state
+□ Manual axe DevTools (or equivalent) scan passes: completion state — see ACCESSIBILITY-STANDARDS.md's Manual A11y Testing
 
 Exit Criteria
 □ All 14 levels playable with real assets
@@ -165,7 +165,7 @@ Exit Criteria
 
 ## Phase 4: Polish & Performance
 
-**Status: ✅ CODE COMPLETE, deployment pending** — automated audits (Lighthouse, bundle analysis, a cross-browser Playwright + axe-core suite) done and green. A few items below still need a real-device human pass per TESTING-STANDARDS.md's Manual Testing Protocol, and the live 14-level SVG audit was blocked by the Kitbitz MCP/CDN rate-limiting itself during this session's testing — both noted inline rather than checked off. Vercel deployment wasn't attempted; it's a separate action outside this phase's code changes.
+**Status: ✅ CODE COMPLETE, deployment pending** — automated audits (Lighthouse, bundle analysis) done and green. This project has no automated E2E/a11y test suite — see TESTING-STANDARDS.md and ACCESSIBILITY-STANDARDS.md — so cross-browser drag, accessibility, and MCP-error verification below are manual-only and still need a real-device/real-browser human pass. The live 14-level SVG audit was also blocked by the Kitbitz MCP/CDN rate-limiting itself during this session's testing. Vercel deployment wasn't attempted; it's a separate action outside this phase's code changes.
 
 **Notable fix found this phase, predating it**: `src/app/page.tsx` had no `dynamic` export, so Next 15 statically prerendered `/` at build time — `getTodaysLevel()`'s `new Date()` call isn't a Next.js "dynamic API" the static analyzer recognizes, so the build would have frozen whichever level was active at build time for every visitor until the next deploy, silently defeating the entire "new puzzle every UTC day" premise once shipped to Vercel. Fixed with `export const dynamic = 'force-dynamic'`; confirmed via build output (`○ /` → `ƒ /`).
 
@@ -176,17 +176,17 @@ Performance
 ☑ No layout-triggering CSS in animations — transform/opacity only (DESIGN-SYSTEM.md), unchanged this phase
 
 Accessibility (Final)
-☑ axe-core: initial, mid-game, completion — zero violations — `playwright/tests/a11y.spec.ts`, all 3 states, across 5 browser engines
+□ Manual axe DevTools (or equivalent) scan: initial, mid-game, completion — zero violations — see ACCESSIBILITY-STANDARDS.md's Manual A11y Testing
 ☑ Full keyboard play-through all levels — verified for whichever level UTC-rotates in (the mechanic is level-agnostic, not level-specific code); exact per-level visual regression across all 14 configs is still a manual pass
 □ VoiceOver spot-check (macOS Safari) — manual-only, needs a real device
-☑ Contrast verified for all elements — covered by axe-core's wcag2aa color-contrast rule in the same 3-state scan above (zero violations — this scan also caught and led to fixing a transient low-contrast false-positive during the completion card's fade-in, see a11y.spec.ts)
+□ Contrast verified for all elements — see ACCESSIBILITY-STANDARDS.md's contrast checklist, spot-checked in devtools
 
 Cross-Browser
-☑ Chrome: drag, animations, screenshot work — `playwright/tests/puzzle.spec.ts`, chromium project
-☑ Firefox: drag, animations work — firefox project
-☑ Safari: drag, touch, animations work — webkit (desktop) + mobile-safari projects
-☑ Mobile Safari (iPhone): touch drag at 375px — mobile-safari (iPhone SE) project
-☑ Mobile Chrome (Android): touch drag — mobile-chrome (Pixel 7) project; Pixel 7's viewport isn't literally 375px, iPhone SE above covers that exact width
+□ Chrome: drag, animations, screenshot work — manual pass per TESTING-STANDARDS.md's Manual Testing Protocol
+□ Firefox: drag, animations work — manual pass
+□ Safari: drag, touch, animations work — manual pass (desktop + mobile)
+□ Mobile Safari (iPhone): touch drag at 375px — manual pass, real device or emulator
+□ Mobile Chrome (Android): touch drag — manual pass, real device or emulator
 
 SVG Audit
 □ All 14 levels load without console errors — only today's UTC-rotated level was exercised (against a mocked CDN, see below); the live Kitbitz MCP was rate-limited for most of this session, so a full 14-level pass against real assets is still outstanding
@@ -195,7 +195,7 @@ SVG Audit
 
 Error Handling
 ☑ error.tsx catches page-level crashes — `src/app/error.tsx`, unchanged, reviewed
-☑ MCP down: retry tested by blocking kitbitz.art in devtools — the "MCP error" E2E test aborts the route directly, across all 5 engines
+□ MCP down: retry tested by blocking kitbitz.art in devtools — manual pass per TESTING-STANDARDS.md's Manual Testing Protocol
 ☑ sessionStorage full: logged, game continues — try/catch around the write in `use-kitbitz.ts`, reviewed (Phase 1)
 ☑ localStorage unavailable: no crash — try/catch throughout `streak.ts`, covered by `streak.test.ts` (Phase 3)
 ☑ html-to-image failure: card shows without PNG download — `share.test.ts` + `completion-card.test.tsx` cover both paths (Phase 2)
@@ -207,8 +207,7 @@ Meta
 
 Exit Criteria
 ☑ Lighthouse ≥ 90/95 — see Performance above
-☑ Zero axe-core violations — see Accessibility (Final) above
+□ Zero accessibility violations — see Accessibility (Final) above, manual pass needed
 □ All 14 levels render correctly — blocked on the live-asset pass noted under SVG Audit
-☑ Drag works: Chrome/Firefox/Safari desktop + iOS/Android — see Cross-Browser above
+□ Drag works: Chrome/Firefox/Safari desktop + iOS/Android — see Cross-Browser above, manual pass needed
 □ Deployed to Vercel — production URL working — not attempted this phase, needs an explicit go-ahead
-□ Deployed to Vercel — production URL working

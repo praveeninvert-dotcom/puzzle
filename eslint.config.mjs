@@ -7,7 +7,7 @@ const compat = new FlatCompat({
 const eslintConfig = [
   ...compat.extends('next/core-web-vitals', 'next/typescript'),
   {
-    ignores: ['playwright-report/**', 'test-results/**', 'playwright/.cache/**', '.next/**', 'next-env.d.ts'],
+    ignores: ['.next/**', 'next-env.d.ts'],
   },
   {
     rules: {

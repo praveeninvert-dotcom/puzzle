@@ -21,8 +21,6 @@ npm run start       # serve the production build
 npm run type-check  # tsc --noEmit
 npm run lint        # eslint .
 npm run test         # vitest run — unit/hook/component tests
-npm run test:e2e    # playwright test — cross-browser E2E (chromium, firefox, webkit, mobile-safari, mobile-chrome)
-npm run test:a11y   # playwright test playwright/tests/a11y.spec.ts — axe-core WCAG2A/AA scans
 npm run analyze      # ANALYZE=true next build — opens the bundle analyzer report
 ```
 
