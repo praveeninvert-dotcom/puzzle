@@ -6,19 +6,44 @@ import { encodePuzzleURL, captureSceneImage } from '@/lib/share'
 import { getUTCDateString } from '@/lib/levels'
 import { cn } from '@/lib/utils/cn'
 import type { Level } from '@/types/puzzle'
+import type { LevelScore } from '@/types/memory-puzzle'
 
 const FOCUSABLE_SELECTOR = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 const COPIED_FEEDBACK_MS = 2000
+const STAR_COUNT = 3
 
 interface CompletionCardProps {
   elapsed: number
   level: Level
   streak: number
+  levelScore?: LevelScore | null
   onReset: () => void
   className?: string
 }
 
-export function CompletionCard({ elapsed, level, streak, onReset, className }: CompletionCardProps) {
+function starsDisplay(stars: number): string {
+  return '★'.repeat(stars) + '☆'.repeat(STAR_COUNT - stars)
+}
+
+function starsEmoji(stars: number): string {
+  // 0 stars gets a growing-seedling, not a failure mark — this is a cozy game.
+  if (stars === 0) return '🌱'
+  return '⭐'.repeat(stars)
+}
+
+function buildShareText(level: Level, levelScore: LevelScore | null, streak: number, time: string, url: string): string {
+  const lines = [`Kitbitz Puzzle — ${level.name}`]
+  if (levelScore) {
+    lines.push(starsEmoji(levelScore.stars))
+    lines.push(`${levelScore.totalScore}/100 · ${time} · ${streak}🔥`)
+  } else {
+    lines.push(`${time} · ${streak}🔥`)
+  }
+  lines.push(`Play today's: ${url}`)
+  return lines.join('\n')
+}
+
+export function CompletionCard({ elapsed, level, streak, levelScore = null, onReset, className }: CompletionCardProps) {
   const [copied, setCopied] = useState(false)
   const [pngUrl, setPngUrl] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -61,9 +86,10 @@ export function CompletionCard({ elapsed, level, streak, onReset, className }: C
   }, [onReset])
 
   async function handleCopyLink() {
-    const url = `${encodePuzzleURL(getUTCDateString())}&name=${encodeURIComponent(level.name)}`
+    const url = encodePuzzleURL(getUTCDateString())
+    const text = buildShareText(level, levelScore, streak, formatElapsed(elapsed), url)
     try {
-      await navigator.clipboard.writeText(url)
+      await navigator.clipboard.writeText(text)
       setCopied(true)
       setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
     } catch (err) {
@@ -100,6 +126,19 @@ export function CompletionCard({ elapsed, level, streak, onReset, className }: C
           <p className="text-sm font-medium text-success bg-success-bg px-3 py-1 rounded-full inline-block">
             🔥 {streak}-day streak
           </p>
+        )}
+
+        {levelScore && (
+          <div className="space-y-1">
+            <p aria-label={`${levelScore.stars} of ${STAR_COUNT} stars`} className="text-2xl tracking-wider text-purple">
+              {starsDisplay(levelScore.stars)}
+            </p>
+            <p className="text-3xl font-semibold text-text-primary tabular-nums">{levelScore.totalScore}/100</p>
+            <p className="text-xs text-text-secondary">
+              {levelScore.perfectPlacements} of {level.pieces.length} pieces in perfect position
+            </p>
+            {levelScore.watchAgainUsed && <p className="text-xs text-text-muted">Used replay</p>}
+          </div>
         )}
 
         <p className="text-3xl font-semibold text-purple tabular-nums">{formatElapsed(elapsed)}</p>

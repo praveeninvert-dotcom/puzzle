@@ -133,7 +133,7 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
               announcement={placementAnnouncement}
             />
             {phase === 'complete' && levelScore && (
-              <CompletionCard elapsed={elapsed} level={level} streak={streak} onReset={() => window.location.reload()} />
+              <CompletionCard elapsed={elapsed} level={level} streak={streak} levelScore={levelScore} onReset={() => window.location.reload()} />
             )}
           </div>
 

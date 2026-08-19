@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CompletionCard } from './completion-card'
 import { buildMockLevel } from '@/test/helpers'
+import type { LevelScore } from '@/types/memory-puzzle'
 
 const captureSceneImageMock = vi.fn()
 vi.mock('@/lib/share', () => ({
@@ -11,6 +12,18 @@ vi.mock('@/lib/share', () => ({
 }))
 
 const level = buildMockLevel()
+
+function buildLevelScore(overrides: Partial<LevelScore> = {}): LevelScore {
+  return {
+    placements: [],
+    totalScore: 85,
+    stars: 2,
+    timeSeconds: 42,
+    watchAgainUsed: false,
+    perfectPlacements: 1,
+    ...overrides,
+  }
+}
 
 const defaultProps = {
   elapsed: 1000,
@@ -50,19 +63,34 @@ describe('CompletionCard', () => {
     expect(onReset).toHaveBeenCalledTimes(1)
   })
 
-  it('writes the share URL to the clipboard on copy click', async () => {
+  it('writes a share-text block including the score line and puzzle URL to the clipboard', async () => {
     captureSceneImageMock.mockResolvedValue(null)
     const user = userEvent.setup()
     // userEvent.setup() installs its own Clipboard stub on navigator.clipboard;
     // spy on it post-setup rather than pre-defining the property, which it clobbers.
     const writeTextSpy = vi.spyOn(navigator.clipboard, 'writeText')
-    render(<CompletionCard {...defaultProps} onReset={vi.fn()} />)
+    render(<CompletionCard {...defaultProps} streak={3} levelScore={buildLevelScore()} onReset={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: /copy link/i }))
     expect(writeTextSpy).toHaveBeenCalledTimes(1)
-    expect(writeTextSpy).toHaveBeenCalledWith(expect.stringContaining('/?puzzle='))
-    expect(writeTextSpy).toHaveBeenCalledWith(expect.stringContaining(`name=${encodeURIComponent(level.name)}`))
+    const text = writeTextSpy.mock.calls[0]![0] as string
+    expect(text).toContain(`Kitbitz Puzzle — ${level.name}`)
+    expect(text).toContain('85/100')
+    expect(text).toContain('3🔥')
+    expect(text).toContain('Play today\'s: https://kitbitz-puzzle.vercel.app/?puzzle=')
     await waitFor(() => expect(screen.getByRole('button', { name: /copied!/i })).toBeInTheDocument())
+  })
+
+  it('shares a growing-seedling emoji instead of stars at 0 stars', async () => {
+    captureSceneImageMock.mockResolvedValue(null)
+    const user = userEvent.setup()
+    const writeTextSpy = vi.spyOn(navigator.clipboard, 'writeText')
+    render(<CompletionCard {...defaultProps} levelScore={buildLevelScore({ stars: 0 })} onReset={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: /copy link/i }))
+    const text = writeTextSpy.mock.calls[0]![0] as string
+    expect(text).toContain('🌱')
+    expect(text).not.toContain('⭐')
   })
 
   it('hides the PNG download button when captureSceneImage returns null', async () => {
@@ -90,5 +118,26 @@ describe('CompletionCard', () => {
     captureSceneImageMock.mockResolvedValue(null)
     render(<CompletionCard {...defaultProps} streak={0} onReset={vi.fn()} />)
     expect(screen.queryByText(/day streak/i)).not.toBeInTheDocument()
+  })
+
+  it('renders stars, score, and the perfect-placement breakdown when a levelScore is given', async () => {
+    captureSceneImageMock.mockResolvedValue(null)
+    render(<CompletionCard {...defaultProps} levelScore={buildLevelScore({ stars: 2, totalScore: 85, perfectPlacements: 1 })} onReset={vi.fn()} />)
+
+    expect(screen.getByText('★★☆')).toBeInTheDocument()
+    expect(screen.getByText('85/100')).toBeInTheDocument()
+    expect(screen.getByText(`1 of ${level.pieces.length} pieces in perfect position`)).toBeInTheDocument()
+  })
+
+  it('shows a "Used replay" badge when watchAgainUsed is true', async () => {
+    captureSceneImageMock.mockResolvedValue(null)
+    render(<CompletionCard {...defaultProps} levelScore={buildLevelScore({ watchAgainUsed: true })} onReset={vi.fn()} />)
+    expect(screen.getByText('Used replay')).toBeInTheDocument()
+  })
+
+  it('does not show star/score section when levelScore is null', async () => {
+    captureSceneImageMock.mockResolvedValue(null)
+    render(<CompletionCard {...defaultProps} levelScore={null} onReset={vi.fn()} />)
+    expect(screen.queryByText(/100$/)).not.toBeInTheDocument()
   })
 })
