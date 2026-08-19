@@ -4,7 +4,7 @@ interface TimerDisplayProps {
 }
 
 const DEFAULT_CLASS =
-  'rounded-full bg-white/90 px-3 py-1 text-sm font-mono text-text-primary shadow-sm backdrop-blur-[4px] tabular-nums'
+  'rounded-full bg-black/40 px-3 py-1 text-sm font-mono text-white shadow-sm backdrop-blur-[8px] tabular-nums'
 
 export function TimerDisplay({ formattedTime, className }: TimerDisplayProps) {
   return (

@@ -9,6 +9,7 @@ import { LoadingSkeleton, ErrorState } from '@/components/ui'
 import { PuzzleCanvas } from './puzzle-canvas'
 import { PiecesTray } from './pieces-tray'
 import { CompletionCard } from './completion-card'
+import { TimerDisplay } from './timer-display'
 import type { Level } from '@/types/puzzle'
 import type { PlacedPieceView } from '@/hooks/use-puzzle'
 
@@ -87,60 +88,94 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
     retryAssets()
   }
 
+  const titleOverlay = (
+    <div
+      className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-col items-center justify-center gap-0.5"
+      style={{ height: 'var(--title-h)', background: 'linear-gradient(to bottom, rgba(0,0,0,0.3), transparent)' }}
+    >
+      <h1 className="text-base font-semibold text-white" style={{ textShadow: '0 1px 3px rgba(0,0,0,0.5)' }}>
+        {level.name}
+      </h1>
+      <p className="text-sm font-normal text-white/90" style={{ textShadow: '0 1px 3px rgba(0,0,0,0.5)' }}>
+        Kitbitz Puzzle · {formatTodayUTC()}
+      </p>
+    </div>
+  )
+
   if (phase === 'already-played') {
     return (
-      <div className="min-h-screen bg-bg flex flex-col items-center justify-center px-4 py-6">
-        <h1 className="text-2xl font-semibold text-text-primary mb-2">{level.name}</h1>
-        <p className="text-sm text-text-secondary mb-6">Kitbitz Puzzle · {formatTodayUTC()}</p>
+      <div className="puzzle-root bg-bg">
+        {titleOverlay}
         <div aria-live="polite" aria-atomic="true" className="sr-only">
           {statusAnnouncement}
         </div>
-        <div id="puzzle-canvas" tabIndex={-1} className="relative w-full max-w-md aspect-[2/1]">
-          <CompletionCard elapsed={0} level={level} streak={streak} onReset={() => window.location.reload()} />
+        <div id="puzzle-canvas" tabIndex={-1} className="absolute inset-0">
+          <CompletionCard elapsed={0} level={level} streak={streak} onReset={() => window.location.reload()} className="z-50" />
         </div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-bg flex flex-col items-center px-4 py-6">
-      <h1 className="text-2xl font-semibold text-text-primary mb-2">{level.name}</h1>
-      <p className="text-sm text-text-secondary mb-6">Kitbitz Puzzle · {formatTodayUTC()}</p>
+    <div className="puzzle-root bg-bg">
       <div aria-live="polite" aria-atomic="true" className="sr-only">
         {statusAnnouncement}
       </div>
 
       {phase === 'error' || assetError ? (
-        <ErrorState id="puzzle-canvas" onRetry={handleRetry} message={assetError ?? error ?? undefined} className="w-full max-w-2xl" />
+        <div className="flex h-full items-center justify-center p-4">
+          <ErrorState id="puzzle-canvas" onRetry={handleRetry} message={assetError ?? error ?? undefined} className="w-full max-w-2xl" />
+        </div>
       ) : phase === 'loading' ? (
-        <LoadingSkeleton id="puzzle-canvas" className="max-w-4xl" />
+        <div className="flex h-full items-center justify-center p-4">
+          <LoadingSkeleton id="puzzle-canvas" className="max-w-4xl" />
+        </div>
       ) : (
         <>
-          <div className="relative w-full max-w-4xl">
-            <PuzzleCanvas
-              level={level}
-              svgs={svgs}
-              phase={phase}
-              assemblySequence={puzzle.assemblySequence}
-              assemblyState={puzzle.assemblyState}
-              placedPieces={placedPieces}
-              selectedPieceId={puzzle.selectedPieceId}
-              placePiece={puzzle.placePiece}
-              onReselect={puzzle.reselectPlacedPiece}
-              canWatchAgain={puzzle.canWatchAgain}
-              onWatchAgain={puzzle.triggerWatchAgain}
-              formattedTime={formattedTime}
-              announcement={placementAnnouncement}
-            />
-            {phase === 'complete' && levelScore && (
-              <CompletionCard elapsed={elapsed} level={level} streak={streak} levelScore={levelScore} onReset={() => window.location.reload()} />
-            )}
-          </div>
+          <PuzzleCanvas
+            level={level}
+            svgs={svgs}
+            phase={phase}
+            assemblySequence={puzzle.assemblySequence}
+            assemblyState={puzzle.assemblyState}
+            placedPieces={placedPieces}
+            selectedPieceId={puzzle.selectedPieceId}
+            placePiece={puzzle.placePiece}
+            onReselect={puzzle.reselectPlacedPiece}
+            announcement={placementAnnouncement}
+          />
 
-          {phase === 'assembling' && (
-            <p className="mt-4 animate-fade-in text-sm text-text-secondary transition-opacity">Watch carefully…</p>
+          {phase === 'placing' && puzzle.canWatchAgain && (
+            <button
+              type="button"
+              onClick={puzzle.triggerWatchAgain}
+              className="anim-watch-again-pulse absolute left-4 top-4 z-30 rounded-full bg-black/40 px-3 py-1 text-xs font-medium text-white shadow-sm backdrop-blur-[8px] transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              Replay (+0:30)
+            </button>
           )}
-          {phase === 'placing' && <p className="mt-4 animate-fade-in text-sm text-text-secondary">Place the pieces from memory</p>}
+
+          <TimerDisplay formattedTime={formattedTime} className="absolute right-4 top-4 z-30 rounded-full bg-black/40 px-3 py-1 text-sm font-mono text-white shadow-sm backdrop-blur-[8px] tabular-nums" />
+
+          {phase === 'complete' && levelScore && (
+            <CompletionCard
+              elapsed={elapsed}
+              level={level}
+              streak={streak}
+              levelScore={levelScore}
+              onReset={() => window.location.reload()}
+              className="z-50"
+            />
+          )}
+
+          {(phase === 'assembling' || phase === 'placing') && (
+            <p
+              className="pointer-events-none absolute inset-x-0 z-30 animate-fade-in text-center text-sm text-white/80"
+              style={{ bottom: 'calc(var(--tray-h) + 8px)', textShadow: '0 1px 3px rgba(0,0,0,0.5)' }}
+            >
+              {phase === 'assembling' ? 'Watch carefully…' : 'Place the pieces from memory'}
+            </p>
+          )}
 
           <PiecesTray
             level={level}
@@ -149,10 +184,11 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
             selectedPieceId={puzzle.selectedPieceId}
             onSelect={puzzle.selectPiece}
             onDeselect={puzzle.deselectPiece}
-            className="mt-4"
           />
         </>
       )}
+
+      {titleOverlay}
     </div>
   )
 }

@@ -39,15 +39,17 @@ export function PiecesTray({ level, svgs, trayPieceIds, selectedPieceId, onSelec
   }
 
   return (
-    <section aria-label="Piece tray — select a piece to place" className={cn('sticky bottom-0 z-20 mx-auto w-full', className)}>
+    <section
+      aria-label="Piece tray — select a piece to place"
+      className={cn('absolute inset-x-0 bottom-0 z-40 border-t border-white/20', className)}
+      style={{ height: 'var(--tray-h)', background: 'rgba(255, 255, 255, 0.15)', backdropFilter: 'blur(16px)' }}
+    >
       <h2 className="sr-only">Available pieces</h2>
-      <div
-        ref={trayGridRef}
-        className="flex min-h-[96px] items-center gap-3 overflow-x-auto rounded-2xl p-3"
-        style={{ background: 'rgba(255, 255, 255, 0.7)', backdropFilter: 'blur(8px)' }}
-      >
+      <div ref={trayGridRef} className="flex h-full items-center gap-3 overflow-x-auto px-3">
         {trayPieces.length === 0 ? (
-          <p className="mx-auto animate-fade-in text-sm text-text-secondary">All pieces placed!</p>
+          <p className="mx-auto animate-fade-in text-sm text-white" style={{ textShadow: '0 1px 3px rgba(0,0,0,0.5)' }}>
+            All pieces placed!
+          </p>
         ) : (
           trayPieces.map((piece) => {
             const isSelected = selectedPieceId === piece.id
@@ -59,7 +61,7 @@ export function PiecesTray({ level, svgs, trayPieceIds, selectedPieceId, onSelec
                 aria-pressed={isSelected}
                 onClick={() => handleActivate(piece.id)}
                 className={cn(
-                  'flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full border-none bg-white p-2 shadow-[0_2px_8px_rgba(0,0,0,0.12)]',
+                  'flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-none bg-white p-2 shadow-[0_2px_8px_rgba(0,0,0,0.12)] md:h-[72px] md:w-[72px]',
                   'focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
                   isSelected && 'anim-piece-select',
                 )}

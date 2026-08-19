@@ -43,10 +43,26 @@
 
   /* Focus ring */
   --color-ring: #5a3d8a;
+
+  /* Full-viewport layout overlay heights */
+  --title-h: 64px;
+  --tray-h: 100px;
+}
+
+@media (max-width: 767px) {
+  :root {
+    --tray-h: 80px;
+  }
 }
 
 * {
   box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
 }
 
 body {
@@ -54,10 +70,26 @@ body {
   color: var(--color-text-primary);
 }
 
+.puzzle-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+.puzzle-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: var(--title-h);
+  padding-bottom: var(--tray-h);
+}
+
 .puzzle-canvas {
   position: relative;
-  width: 100%;
+  flex-shrink: 0;
   aspect-ratio: 2 / 1;
-  border-radius: 12px;
+  width: min(100%, calc((100vh - var(--title-h) - var(--tray-h)) * 2));
   overflow: hidden;
 }

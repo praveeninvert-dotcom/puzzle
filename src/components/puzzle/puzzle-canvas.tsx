@@ -7,7 +7,6 @@ import type { AssemblyState } from '@/hooks/use-assembly'
 import type { PlacedPieceView } from '@/hooks/use-puzzle'
 import { PlacedPiece } from './placed-piece'
 import { SceneBackground } from './scene-background'
-import { TimerDisplay } from './timer-display'
 import type { Level, Position } from '@/types/puzzle'
 import type { AssemblyEntry, PuzzlePhase } from '@/types/memory-puzzle'
 
@@ -53,9 +52,6 @@ interface PuzzleCanvasProps {
   selectedPieceId: string | null
   placePiece: (pieceId: string, position: Position) => void
   onReselect: (pieceId: string) => void
-  canWatchAgain: boolean
-  onWatchAgain: () => void
-  formattedTime: string
   announcement: string
   className?: string
 }
@@ -72,9 +68,6 @@ export function PuzzleCanvas({
   selectedPieceId,
   placePiece,
   onReselect,
-  canWatchAgain,
-  onWatchAgain,
-  formattedTime,
   announcement,
   className,
 }: PuzzleCanvasProps) {
@@ -99,82 +92,69 @@ export function PuzzleCanvas({
   }
 
   return (
-    <div
-      role="application"
-      aria-label={`Puzzle canvas — ${phase === 'placing' ? 'click to place the selected piece' : 'watch the scene'}`}
-      id="puzzle-canvas"
-      tabIndex={-1}
-      onClick={handleCanvasClick}
-      className={cn('puzzle-canvas focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2', className)}
-      ref={canvasRef}
-    >
+    <div className={cn('puzzle-stage', level.backgroundClass)}>
       <SceneBackground kit={level.kit} levelId={level.id} backgroundClass={level.backgroundClass} pavementTileUrl={pavementTileUrl} />
 
-      {isAssemblyPhase &&
-        assemblySequence.map((entry) => {
-          if (!assemblyState.visiblePieceIds.has(entry.pieceId)) return null
-          const piece = level.pieces.find((p) => p.id === entry.pieceId)
-          if (!piece) return null
-          const isScattering = assemblyState.scatteredPieceIds.has(entry.pieceId)
-          return (
-            <PlacedPiece
-              key={piece.id}
-              pieceId={piece.id}
-              label={piece.label}
-              svgMarkup={svgs[piece.kitbitzId] ?? ''}
-              size={{ w: piece.target.w, h: piece.target.h }}
-              position={{ x: piece.target.x, y: piece.target.y }}
-              phase={phase}
-              enterClass={ENTER_CLASS[entry.enterFrom]}
-              ambientClass={entry.ambientClass}
-              isSettled={assemblyState.settledPieceIds.has(entry.pieceId)}
-              showAmbient={assemblyState.ambientActive && assemblyState.settledPieceIds.has(entry.pieceId)}
-              isScattering={isScattering}
-              extraStyle={isScattering ? getScatterStyle(piece.id) : undefined}
-            />
-          )
-        })}
+      <div
+        role="application"
+        aria-label={`Puzzle canvas — ${phase === 'placing' ? 'click to place the selected piece' : 'watch the scene'}`}
+        id="puzzle-canvas"
+        tabIndex={-1}
+        onClick={handleCanvasClick}
+        className={cn('puzzle-canvas focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2', className)}
+        ref={canvasRef}
+      >
+        {isAssemblyPhase &&
+          assemblySequence.map((entry) => {
+            if (!assemblyState.visiblePieceIds.has(entry.pieceId)) return null
+            const piece = level.pieces.find((p) => p.id === entry.pieceId)
+            if (!piece) return null
+            const isScattering = assemblyState.scatteredPieceIds.has(entry.pieceId)
+            return (
+              <PlacedPiece
+                key={piece.id}
+                pieceId={piece.id}
+                label={piece.label}
+                svgMarkup={svgs[piece.kitbitzId] ?? ''}
+                size={{ w: piece.target.w, h: piece.target.h }}
+                position={{ x: piece.target.x, y: piece.target.y }}
+                phase={phase}
+                enterClass={ENTER_CLASS[entry.enterFrom]}
+                ambientClass={entry.ambientClass}
+                isSettled={assemblyState.settledPieceIds.has(entry.pieceId)}
+                showAmbient={assemblyState.ambientActive && assemblyState.settledPieceIds.has(entry.pieceId)}
+                isScattering={isScattering}
+                extraStyle={isScattering ? getScatterStyle(piece.id) : undefined}
+              />
+            )
+          })}
 
-      {isPlacementPhase &&
-        Array.from(placedPieces.values()).map((placement) => {
-          const piece = level.pieces.find((p) => p.id === placement.pieceId)
-          if (!piece) return null
-          // The completion card's screenshot wants the clean, correctly
-          // assembled scene, not wherever the player actually clicked.
-          const position = phase === 'complete' ? { x: piece.target.x, y: piece.target.y } : placement.position
-          return (
-            <PlacedPiece
-              key={piece.id}
-              pieceId={piece.id}
-              label={piece.label}
-              svgMarkup={svgs[piece.kitbitzId] ?? ''}
-              size={{ w: piece.target.w, h: piece.target.h }}
-              position={position}
-              phase={phase}
-              animationState={phase === 'complete' ? 'settled' : placement.animationState}
-              isCorrect={phase === 'complete' ? true : placement.isCorrect}
-              onReselect={onReselect}
-            />
-          )
-        })}
+        {isPlacementPhase &&
+          Array.from(placedPieces.values()).map((placement) => {
+            const piece = level.pieces.find((p) => p.id === placement.pieceId)
+            if (!piece) return null
+            // The completion card's screenshot wants the clean, correctly
+            // assembled scene, not wherever the player actually clicked.
+            const position = phase === 'complete' ? { x: piece.target.x, y: piece.target.y } : placement.position
+            return (
+              <PlacedPiece
+                key={piece.id}
+                pieceId={piece.id}
+                label={piece.label}
+                svgMarkup={svgs[piece.kitbitzId] ?? ''}
+                size={{ w: piece.target.w, h: piece.target.h }}
+                position={position}
+                phase={phase}
+                animationState={phase === 'complete' ? 'settled' : placement.animationState}
+                isCorrect={phase === 'complete' ? true : placement.isCorrect}
+                onReselect={onReselect}
+              />
+            )
+          })}
 
-      {phase === 'placing' && canWatchAgain && (
-        <button
-          type="button"
-          onClick={onWatchAgain}
-          className="anim-watch-again-pulse absolute left-3 top-3 z-20 rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-text-primary shadow-sm backdrop-blur-[4px] transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-        >
-          Replay (+0:30)
-        </button>
-      )}
-
-      <TimerDisplay
-        formattedTime={formattedTime}
-        className="absolute right-3 top-3 z-20 rounded-full bg-white/90 px-3 py-1 text-sm font-mono text-text-primary shadow-sm backdrop-blur-[4px] tabular-nums"
-      />
-
-      <div aria-live="polite" aria-atomic="true" className="sr-only">
-        {announcement}
+        <div aria-live="polite" aria-atomic="true" className="sr-only">
+          {announcement}
+        </div>
       </div>
     </div>
   )
