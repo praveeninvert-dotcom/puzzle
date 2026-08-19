@@ -12,10 +12,10 @@
 **Launched**: Not yet
 
 **What it does in one sentence**:
-A daily room-decoration drag-and-drop puzzle using Kitbitz hand-drawn SVG illustrations — complete the room, share your time, protect your streak.
+A daily room-decoration puzzle using Kitbitz hand-drawn SVG illustrations, played as Scene Memory — watch the scene assemble, then reconstruct it from memory. Click to select, click to place. No drag-drop. Complete the room, share your score, protect your streak.
 
 **Primary users**:
-Casual web players looking for a short daily creative break. Comfortable with dragging on desktop and mobile. Will share results if the card looks good.
+Casual web players looking for a short daily creative break. Comfortable with clicking on desktop and tapping on mobile. Will share results if the card looks good.
 
 ---
 
@@ -32,9 +32,9 @@ Casual web players looking for a short daily creative break. Comfortable with dr
 **Forms**: None
 **Animation**: CSS keyframes only (not Framer Motion) — scoped by piece ID in animations.css
 **Additional dependencies**:
-  - `@dnd-kit/core` + `@dnd-kit/modifiers` — drag and drop (mouse + touch)
   - `html-to-image` — PNG screenshot of completed canvas for download/share
   - Kitbitz MCP at `https://kitbitz.art/api/mcp` — SVG asset catalog (unauthenticated, Streamable HTTP)
+  - No drag library — Scene Memory is click-to-select, click-to-place. `@dnd-kit/*` was removed when the drag-drop mechanic was replaced.
 
 **No backend services. No environment variables required for core functionality.**
 
@@ -51,7 +51,7 @@ Casual web players looking for a short daily creative break. Comfortable with dr
 **Special UI decisions**:
 - No shadcn/ui — this is a game, not a form-heavy app. Raw Tailwind + custom components only.
 - Canvas background is kit-specific (set per level in `backgroundClass`). Never use `bg-background` on the canvas.
-- Ghost outlines (target positions) use `border-dashed opacity-40` — visible but not dominant.
+- No ghost outlines, no drop-zone hints, no silhouettes — Scene Memory is played from memory, not matched against visible targets. The old silhouette system (`silhouette.tsx`, `reference-scene.tsx`) was deleted.
 - Piece tray uses a masonry/grid layout, not a list.
 - Completion card is an overlay/modal on the canvas, not a separate page.
 - No navigation, no header, no sidebar. The puzzle IS the page.
@@ -79,6 +79,11 @@ No other routes. This is a single-page experience.
 
 **MCP client** (`lib/kitbitz.ts`): POST to `https://kitbitz.art/api/mcp` with `{ tool, params }`. No auth headers. Tools used: `prepare_asset_pack`, `search_illustrations`, `curate_scene`.
 
+**Scene Memory mechanic**:
+- `lib/scoring.ts` — pure scoring functions (no side effects): distance-based per-piece scoring, star rating, and the assembly entry-direction/stagger sequencing. Fully unit-tested.
+- `hooks/use-assembly.ts` — the assembly/scatter sequence orchestrator. Pure timing state (visible/settled/scattered piece ids, ambient flag) driven by `setTimeout`; components read its state to pick CSS animation classes, it does no DOM work itself.
+- `hooks/use-puzzle.ts` — the full state machine (loading → assembling → watching → scattering → placing → scoring → complete), composing `useKitbitz` + `useStreak` + `useAssembly` internally.
+
 **Level authoring workflow** (for adding new levels):
 
 Connect to Kitbitz MCP (https://kitbitz.art/api/mcp, Streamable HTTP, no auth).
@@ -98,10 +103,10 @@ Output a TypeScript Level object matching the type in types/puzzle.ts.
 ## Current Milestone
 
 **Milestone**: v1.0 — Playable Daily Puzzle
-**Goal**: 14 levels, working drag-drop mechanic, completion card, streak tracking. Ship to Vercel.
+**Goal**: 14 levels, working Scene Memory mechanic, completion card, streak tracking. Ship to Vercel.
 **Target date**: No hard deadline — weekend build cadence.
 
-**Status**: Phases 1–4 code-complete (see PHASE-CHECKLIST.md's Phase 4 section for the current exit-criteria state — Lighthouse ≥ 90/95 is automated and verified; accessibility and cross-browser drag are confirmed via TESTING-STANDARDS.md's Manual Testing Protocol, not an automated suite; a live 14-level SVG audit and the actual Vercel deploy are the two items still open). Not yet deployed — **Launched: Not yet** above stays accurate until that happens.
+**Status**: Phases 1–4 code-complete (see PHASE-CHECKLIST.md's Phase 4 section for the current exit-criteria state — Lighthouse ≥ 90/95 is automated and verified; a live 14-level SVG audit and the actual Vercel deploy are the two items still open). Phase 5 ✅ (Scene Memory mechanic) — the drag-drop mechanic was fully replaced with click-to-select/click-to-place Scene Memory: watch the scene assemble, scatter, reconstruct from memory, get scored. Accessibility and cross-browser interaction for the new mechanic are confirmed via TESTING-STANDARDS.md's Manual Testing Protocol, not an automated suite. Not yet deployed — **Launched: Not yet** above stays accurate until that happens.
 
 See `ROADMAP.md` for phase breakdown.
 
@@ -113,7 +118,7 @@ See `ROADMAP.md` for phase breakdown.
 - **Kitbitz MCP is a third-party dependency** — if it's down, the puzzle is down. Graceful error state is required (R-012). Do not make MCP calls on every render — cache aggressively.
 - **SVG cross-origin** — all SVGs must have `crossOrigin="anonymous"` on img elements, or be inlined. html-to-image fails on cross-origin resources.
 - **Percentage coordinates** — never hard-code pixel positions for piece targets. If you see `target: { x: 420, y: 160 }`, that's wrong. It must be `target: { x: 65.6, y: 50 }` (percentage of canvas).
-- **Touch drag** — dnd-kit TouchSensor needs `delay: 100, tolerance: 5` to feel right on mobile. Don't use default config.
+- **Click-to-place, not drag** — Scene Memory has no drag interaction. Selecting a tray piece then clicking the canvas must work identically with mouse click and touch tap; there's no `delay`/`tolerance` tuning to get right since there's no drag gesture to disambiguate from a tap.
 - **Animations are UTC-sensitive** — `getTodaysLevel()` must use UTC date, not local date. A player in UTC+5:30 should see the same puzzle as a player in UTC-8 for any given calendar day.
 - **No localStorage for puzzle state mid-game** — only streak and completion status persist. In-progress puzzle state is session-only (page refresh resets it). This is a deliberate product decision.
 
