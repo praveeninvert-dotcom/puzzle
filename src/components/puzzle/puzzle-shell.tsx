@@ -1,28 +1,16 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import {
-  DndContext,
-  PointerSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-  type DragCancelEvent,
-  type DragEndEvent,
-  type DragMoveEvent,
-  type DragStartEvent,
-} from '@dnd-kit/core'
-import { restrictToWindowEdges } from '@dnd-kit/modifiers'
 import { useKitbitz } from '@/hooks/use-kitbitz'
-import { usePuzzle, isWithinSnapRadius } from '@/hooks/use-puzzle'
+import { usePuzzle } from '@/hooks/use-puzzle'
 import { useTimer } from '@/hooks/use-timer'
-import { useStreak } from '@/hooks/use-streak'
 import { getUTCDateString } from '@/lib/levels'
 import { LoadingSkeleton, ErrorState } from '@/components/ui'
-import { PuzzleCanvas, CANVAS_DROPPABLE_ID } from './puzzle-canvas'
+import { PuzzleCanvas } from './puzzle-canvas'
 import { PiecesTray } from './pieces-tray'
 import { CompletionCard } from './completion-card'
-import type { Level, PuzzleState } from '@/types/puzzle'
+import type { Level } from '@/types/puzzle'
+import type { PlacedPieceView } from '@/hooks/use-puzzle'
 
 interface PuzzleShellProps {
   level: Level
@@ -38,133 +26,68 @@ function formatTodayUTC(): string {
   })
 }
 
-function findNewlyLockedPiece(level: Level, prev: PuzzleState['pieces'], next: PuzzleState['pieces']) {
-  return level.pieces.find((piece) => prev[piece.id] !== 'locked' && next[piece.id] === 'locked')
+function findNewPlacement(
+  level: Level,
+  prev: Map<string, PlacedPieceView>,
+  next: Map<string, PlacedPieceView>,
+): PlacedPieceView | null {
+  for (const [pieceId, placement] of next) {
+    if (!prev.has(pieceId)) {
+      const piece = level.pieces.find((p) => p.id === pieceId)
+      return piece ? placement : null
+    }
+  }
+  return null
 }
 
 export function PuzzleShell({ level }: PuzzleShellProps) {
-  const { svgs, isLoading, error, retry } = useKitbitz(level)
-  const { state, wrongDrop, startDrag, dropPiece, keyboardPlace, reset: resetPuzzle } = usePuzzle(level)
+  const { svgs, isLoading, error: assetError, retry: retryAssets } = useKitbitz(level)
+  const puzzle = usePuzzle(level)
+  const { phase, placedPieces, levelScore, error, retry, streak } = puzzle
   const { elapsed, formattedTime, isRunning, startTimer, stopTimer, reset: resetTimer } = useTimer()
-  const { streak, todayComplete, recordCompletion } = useStreak()
-  const canvasRef = useRef<HTMLDivElement>(null)
-  const prevPiecesRef = useRef<PuzzleState['pieces']>(state.pieces)
-  const keyboardLockedIdsRef = useRef<Set<string>>(new Set())
-  const [snapAnnouncement, setSnapAnnouncement] = useState('')
+
+  const prevPlacedRef = useRef<Map<string, PlacedPieceView>>(placedPieces)
+  const [placementAnnouncement, setPlacementAnnouncement] = useState('')
   const [statusAnnouncement, setStatusAnnouncement] = useState('')
-  const [forcePlay, setForcePlay] = useState(false)
-  const [hoveredPieceId, setHoveredPieceId] = useState<string | null>(null)
 
   useEffect(() => {
-    const newlyLocked = findNewlyLockedPiece(level, prevPiecesRef.current, state.pieces)
-    if (newlyLocked) {
-      setSnapAnnouncement(`${newlyLocked.label} placed. ${state.lockedCount} of ${level.pieces.length} pieces in position.`)
+    const newPlacement = findNewPlacement(level, prevPlacedRef.current, placedPieces)
+    if (newPlacement) {
+      const piece = level.pieces.find((p) => p.id === newPlacement.pieceId)
+      if (piece) {
+        setPlacementAnnouncement(newPlacement.isCorrect ? `${piece.label} placed correctly.` : `${piece.label} — try a different position.`)
+      }
     }
-    prevPiecesRef.current = state.pieces
-  }, [state.pieces, state.lockedCount, level])
+    prevPlacedRef.current = placedPieces
+  }, [placedPieces, level])
 
   useEffect(() => {
-    if (error) {
-      setStatusAnnouncement(`Error loading puzzle: ${error}`)
+    if (assetError || error) {
+      setStatusAnnouncement(`Error loading puzzle: ${assetError ?? error}`)
     } else if (isLoading) {
       setStatusAnnouncement('Loading puzzle…')
-    } else {
-      setStatusAnnouncement(`${level.name} loaded. ${level.pieces.length} pieces to place.`)
+    } else if (phase === 'assembling') {
+      setStatusAnnouncement(`${level.name} loaded. Watch carefully.`)
+    } else if (phase === 'placing') {
+      setStatusAnnouncement(`Place the pieces from memory. ${level.pieces.length} pieces to place.`)
+    } else if (phase === 'complete' && levelScore) {
+      setStatusAnnouncement(`Puzzle complete! Score ${levelScore.totalScore} of 100, ${levelScore.stars} stars.`)
     }
-  }, [isLoading, error, level])
+  }, [isLoading, assetError, error, phase, level, levelScore])
 
   useEffect(() => {
-    if (state.complete) {
-      stopTimer()
-      recordCompletion()
-      setStatusAnnouncement(`Puzzle complete! You finished in ${formattedTime}.`)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- formattedTime intentionally excluded: only the completion transition should fire this, not every timer tick
-  }, [state.complete, stopTimer, recordCompletion])
+    if (phase === 'placing' && !isRunning) startTimer()
+    if (phase === 'scoring') stopTimer()
+    if (phase === 'assembling') resetTimer()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isRunning intentionally excluded: only the phase transition should (re)fire this, not every tick
+  }, [phase, startTimer, stopTimer, resetTimer])
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 100, tolerance: 5 } }),
-  )
-
-  function handleDragStart(event: DragStartEvent) {
-    if (!isRunning) startTimer()
-    document.body.style.cursor = 'grabbing'
-    startDrag(String(event.active.id))
+  function handleRetry() {
+    retry()
+    retryAssets()
   }
 
-  function handleDragMove(event: DragMoveEvent) {
-    const pieceId = String(event.active.id)
-    const piece = level.pieces.find((p) => p.id === pieceId)
-    const canvasEl = canvasRef.current
-    const draggedRect = event.active.rect.current.translated
-
-    if (!piece || !canvasEl || !draggedRect) {
-      setHoveredPieceId(null)
-      return
-    }
-
-    const canvasRect = canvasEl.getBoundingClientRect()
-    const centerX = draggedRect.left + draggedRect.width / 2
-    const centerY = draggedRect.top + draggedRect.height / 2
-    const xPercent = ((centerX - canvasRect.left) / canvasRect.width) * 100
-    const yPercent = ((centerY - canvasRect.top) / canvasRect.height) * 100
-
-    const isHovering = isWithinSnapRadius({ x: xPercent, y: yPercent }, { x: piece.target.x, y: piece.target.y }, piece.snapRadius)
-    setHoveredPieceId(isHovering ? pieceId : null)
-  }
-
-  function handleKeyboardPlace(pieceId: string) {
-    if (!isRunning) startTimer()
-    keyboardLockedIdsRef.current.add(pieceId)
-    keyboardPlace(pieceId)
-  }
-
-  function endDrag() {
-    document.body.style.cursor = ''
-    setHoveredPieceId(null)
-  }
-
-  function handleDragCancel(event: DragCancelEvent) {
-    // A cancelled drag (Escape key) still leaves the piece in the 'dragging'
-    // state unless we resolve it — treat it as a miss so it bounces back to
-    // the tray instead of vanishing from both the tray and the canvas.
-    dropPiece(String(event.active.id), -1, -1)
-    endDrag()
-  }
-
-  function handleDragEnd(event: DragEndEvent) {
-    const pieceId = String(event.active.id)
-    const canvasEl = canvasRef.current
-    const draggedRect = event.active.rect.current.translated
-
-    if (event.over?.id === CANVAS_DROPPABLE_ID && canvasEl && draggedRect) {
-      const canvasRect = canvasEl.getBoundingClientRect()
-      const centerX = draggedRect.left + draggedRect.width / 2
-      const centerY = draggedRect.top + draggedRect.height / 2
-      const xPercent = ((centerX - canvasRect.left) / canvasRect.width) * 100
-      const yPercent = ((centerY - canvasRect.top) / canvasRect.height) * 100
-      dropPiece(pieceId, xPercent, yPercent)
-    } else {
-      // Dropped outside the canvas entirely — same as a missed drop, bounce back to the tray.
-      dropPiece(pieceId, -1, -1)
-    }
-
-    endDrag()
-  }
-
-  function handleReset() {
-    resetPuzzle()
-    resetTimer()
-    keyboardLockedIdsRef.current.clear()
-    canvasRef.current?.focus()
-  }
-
-  // Session-only override: lets "Play again" load the normal puzzle flow
-  // without touching localStorage or the streak itself (R-043).
-  const showAlreadyPlayed = todayComplete && !forcePlay
-
-  if (showAlreadyPlayed) {
+  if (phase === 'already-played') {
     return (
       <div className="min-h-screen bg-bg flex flex-col items-center justify-center px-4 py-6">
         <h1 className="text-2xl font-semibold text-text-primary mb-2">{level.name}</h1>
@@ -173,7 +96,7 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
           {statusAnnouncement}
         </div>
         <div id="puzzle-canvas" tabIndex={-1} className="relative w-full max-w-md aspect-[2/1]">
-          <CompletionCard elapsed={0} level={level} streak={streak} onReset={() => setForcePlay(true)} />
+          <CompletionCard elapsed={0} level={level} streak={streak} onReset={() => window.location.reload()} />
         </div>
       </div>
     )
@@ -187,42 +110,48 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
         {statusAnnouncement}
       </div>
 
-      {error ? (
-        <ErrorState id="puzzle-canvas" onRetry={retry} message={error} className="w-full max-w-2xl" />
-      ) : isLoading ? (
+      {phase === 'error' || assetError ? (
+        <ErrorState id="puzzle-canvas" onRetry={handleRetry} message={assetError ?? error ?? undefined} className="w-full max-w-2xl" />
+      ) : phase === 'loading' ? (
         <LoadingSkeleton id="puzzle-canvas" className="max-w-4xl" />
       ) : (
-        <DndContext
-          sensors={sensors}
-          modifiers={[restrictToWindowEdges]}
-          onDragStart={handleDragStart}
-          onDragMove={handleDragMove}
-          onDragEnd={handleDragEnd}
-          onDragCancel={handleDragCancel}
-        >
+        <>
           <div className="relative w-full max-w-4xl">
             <PuzzleCanvas
-              ref={canvasRef}
               level={level}
               svgs={svgs}
-              state={state}
-              wrongDrop={wrongDrop}
-              hoveredPieceId={hoveredPieceId}
-              keyboardLockedIds={keyboardLockedIdsRef.current}
-              snapAnnouncement={snapAnnouncement}
+              phase={phase}
+              assemblySequence={puzzle.assemblySequence}
+              assemblyState={puzzle.assemblyState}
+              placedPieces={placedPieces}
+              selectedPieceId={puzzle.selectedPieceId}
+              placePiece={puzzle.placePiece}
+              onReselect={puzzle.reselectPlacedPiece}
+              canWatchAgain={puzzle.canWatchAgain}
+              onWatchAgain={puzzle.triggerWatchAgain}
               formattedTime={formattedTime}
+              announcement={placementAnnouncement}
             />
-            {state.complete && <CompletionCard elapsed={elapsed} level={level} streak={streak} onReset={handleReset} />}
+            {phase === 'complete' && levelScore && (
+              <CompletionCard elapsed={elapsed} level={level} streak={streak} onReset={() => window.location.reload()} />
+            )}
           </div>
+
+          {phase === 'assembling' && (
+            <p className="mt-4 animate-fade-in text-sm text-text-secondary transition-opacity">Watch carefully…</p>
+          )}
+          {phase === 'placing' && <p className="mt-4 animate-fade-in text-sm text-text-secondary">Place the pieces from memory</p>}
+
           <PiecesTray
             level={level}
             svgs={svgs}
-            state={state}
-            wrongDrop={wrongDrop}
-            onKeyboardPlace={handleKeyboardPlace}
+            trayPieceIds={puzzle.trayPieceIds}
+            selectedPieceId={puzzle.selectedPieceId}
+            onSelect={puzzle.selectPiece}
+            onDeselect={puzzle.deselectPiece}
             className="mt-4"
           />
-        </DndContext>
+        </>
       )}
     </div>
   )

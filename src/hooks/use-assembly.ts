@@ -136,10 +136,12 @@ export function useAssembly(
         setState((prev) => {
           const settledPieceIds = new Set(prev.settledPieceIds)
           settledPieceIds.delete(entry.pieceId)
-          const visiblePieceIds = new Set(prev.visiblePieceIds)
-          visiblePieceIds.delete(entry.pieceId)
+          // visiblePieceIds intentionally keeps the piece through its scatter
+          // flight — components apply the anim-scatter class (which fades
+          // opacity to 0 on its own) once scatteredPieceIds flags it, rather
+          // than the piece vanishing from the DOM the instant scatter starts.
           const scatteredPieceIds = new Set(prev.scatteredPieceIds).add(entry.pieceId)
-          return { ...prev, settledPieceIds, visiblePieceIds, scatteredPieceIds }
+          return { ...prev, settledPieceIds, scatteredPieceIds }
         })
       }, index * SCATTER_STAGGER_MS)
     })

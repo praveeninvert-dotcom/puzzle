@@ -101,6 +101,33 @@ describe('usePuzzle', () => {
     expect(placed?.isCorrect).toBe(false)
   })
 
+  it('reselectPlacedPiece picks a misplaced piece back up, pre-selected in the tray', () => {
+    const level = buildMockLevel()
+    const piece = level.pieces[0]! // chair
+    const { result } = setup(level)
+
+    act(() => result.current.placePiece(piece.id, { x: 0, y: 0 }))
+    expect(result.current.placedPieces.has(piece.id)).toBe(true)
+
+    act(() => result.current.reselectPlacedPiece(piece.id))
+
+    expect(result.current.placedPieces.has(piece.id)).toBe(false)
+    expect(result.current.trayPieceIds).toContain(piece.id)
+    expect(result.current.selectedPieceId).toBe(piece.id)
+  })
+
+  it('reselectPlacedPiece ignores a correctly placed piece', () => {
+    const level = buildMockLevel()
+    const piece = level.pieces[0]!
+    const { result } = setup(level)
+
+    act(() => result.current.placePiece(piece.id, { x: piece.target.x, y: piece.target.y }))
+    act(() => result.current.reselectPlacedPiece(piece.id))
+
+    expect(result.current.placedPieces.has(piece.id)).toBe(true)
+    expect(result.current.trayPieceIds).not.toContain(piece.id)
+  })
+
   it('placePiece on an occupied target replaces the wrong occupant and returns it to the tray', () => {
     const level = buildMockLevel()
     const chair = level.pieces[0]! // target { x: 50, y: 50 }

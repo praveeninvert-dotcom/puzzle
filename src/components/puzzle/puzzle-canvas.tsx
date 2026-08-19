@@ -1,195 +1,181 @@
 'use client'
 
-import { forwardRef, useEffect, useMemo, useRef, useState } from 'react'
-import { useDroppable } from '@dnd-kit/core'
+import { useMemo, useRef, type CSSProperties, type MouseEvent } from 'react'
 import { cn } from '@/lib/utils/cn'
 import { CITY_PAVEMENT_ASSET_ID } from '@/hooks/use-kitbitz'
-import type { WrongDropEvent } from '@/hooks/use-puzzle'
+import type { AssemblyState } from '@/hooks/use-assembly'
+import type { PlacedPieceView } from '@/hooks/use-puzzle'
+import { PlacedPiece } from './placed-piece'
 import { SceneBackground } from './scene-background'
-import { Silhouette, svgToDataUri, type SilhouetteState } from './silhouette'
-import { ReferenceScene } from './reference-scene'
 import { TimerDisplay } from './timer-display'
-import type { Level, PuzzleState } from '@/types/puzzle'
+import type { Level, Position } from '@/types/puzzle'
+import type { AssemblyEntry, PuzzlePhase } from '@/types/memory-puzzle'
 
-export const CANVAS_DROPPABLE_ID = 'puzzle-canvas'
+const ENTER_CLASS: Record<AssemblyEntry['enterFrom'], string> = {
+  bottom: 'anim-enter-from-bottom',
+  top: 'anim-enter-from-top',
+  left: 'anim-enter-from-left',
+  right: 'anim-enter-from-right',
+}
 
-/** Matches styles/animations.css's anim-silhouette-dissolve duration. */
-const DISSOLVE_HOLD_MS = 500
-/** Matches styles/animations.css's anim-silhouette-shake duration. */
-const SHAKE_HOLD_MS = 400
+/** djb2 string hash — deterministic so a given piece always scatters the same direction. */
+function hashString(value: string): number {
+  let hash = 5381
+  for (let i = 0; i < value.length; i++) {
+    hash = (hash * 33) ^ value.charCodeAt(i)
+  }
+  return hash >>> 0
+}
+
+/** City-kit's pavement tile is inlined SVG cached the same way as piece markup — see use-kitbitz.ts. */
+function svgToDataUri(svgMarkup: string): string {
+  return `data:image/svg+xml,${encodeURIComponent(svgMarkup)}`
+}
+
+function getScatterStyle(pieceId: string): CSSProperties {
+  const hash = hashString(pieceId)
+  const angleRad = (hash % 360) * (Math.PI / 180)
+  const distance = 150
+  return {
+    '--scatter-x': `${Math.cos(angleRad) * distance}%`,
+    '--scatter-y': `${Math.sin(angleRad) * distance}%`,
+    '--scatter-rotate': hash % 2 === 0 ? '20deg' : '-20deg',
+  } as CSSProperties
+}
 
 interface PuzzleCanvasProps {
   level: Level
   svgs: Record<string, string>
-  state: PuzzleState
-  wrongDrop: WrongDropEvent | null
-  hoveredPieceId: string | null
-  keyboardLockedIds: Set<string>
-  snapAnnouncement: string
+  phase: PuzzlePhase
+  assemblySequence: AssemblyEntry[]
+  assemblyState: AssemblyState
+  placedPieces: Map<string, PlacedPieceView>
+  selectedPieceId: string | null
+  placePiece: (pieceId: string, position: Position) => void
+  onReselect: (pieceId: string) => void
+  canWatchAgain: boolean
+  onWatchAgain: () => void
   formattedTime: string
+  announcement: string
   className?: string
 }
 
-interface LockedPieceProps {
-  label: string
-  svgMarkup: string
-  target: { x: number; y: number; w: number; h: number }
-  entranceAnimation: string
-  ambientAnimation?: string
-}
+const ASSEMBLY_PHASES: PuzzlePhase[] = ['assembling', 'watching']
 
-function LockedPiece({ label, svgMarkup, target, entranceAnimation, ambientAnimation }: LockedPieceProps) {
-  return (
-    <div
-      role="img"
-      aria-label={`${label} puzzle piece, placed`}
-      className={cn('absolute', entranceAnimation, ambientAnimation)}
-      style={{
-        left: `${target.x}%`,
-        top: `${target.y}%`,
-        width: `${target.w}%`,
-        height: `${target.h}%`,
-        transform: 'translate(-50%, -50%)',
-      }}
-      dangerouslySetInnerHTML={{ __html: svgMarkup }}
-    />
-  )
-}
-
-/** Tracks which pieceIds are mid-transition (dissolving in / shaking) so their
- * silhouette can hold that visual state for the animation's full duration —
- * state.pieces flips to 'locked'/'tray' immediately on drop, well before the
- * CSS animation finishes playing. */
-function useTransientSilhouetteState(
-  level: Level,
-  state: PuzzleState,
-  wrongDrop: WrongDropEvent | null,
-): { justLockedIds: Set<string>; shakingPieceId: string | null } {
-  const [justLockedIds, setJustLockedIds] = useState<Set<string>>(new Set())
-  const [shakingPieceId, setShakingPieceId] = useState<string | null>(null)
-  const prevPiecesRef = useRef(state.pieces)
-  const prevWrongDropTokenRef = useRef<number | null>(null)
-
-  useEffect(() => {
-    const prevPieces = prevPiecesRef.current
-    const justLocked = level.pieces.filter((piece) => prevPieces[piece.id] !== 'locked' && state.pieces[piece.id] === 'locked')
-    prevPiecesRef.current = state.pieces
-    if (justLocked.length === 0) return
-
-    setJustLockedIds((current) => {
-      const next = new Set(current)
-      justLocked.forEach((piece) => next.add(piece.id))
-      return next
-    })
-
-    const timers = justLocked.map((piece) =>
-      setTimeout(() => {
-        setJustLockedIds((current) => {
-          const next = new Set(current)
-          next.delete(piece.id)
-          return next
-        })
-      }, DISSOLVE_HOLD_MS),
-    )
-    return () => timers.forEach(clearTimeout)
-  }, [level.pieces, state.pieces])
-
-  useEffect(() => {
-    if (!wrongDrop || wrongDrop.token === prevWrongDropTokenRef.current) return
-    prevWrongDropTokenRef.current = wrongDrop.token
-    setShakingPieceId(wrongDrop.pieceId)
-    const timer = setTimeout(() => setShakingPieceId(null), SHAKE_HOLD_MS)
-    return () => clearTimeout(timer)
-  }, [wrongDrop])
-
-  return { justLockedIds, shakingPieceId }
-}
-
-export const PuzzleCanvas = forwardRef<HTMLDivElement, PuzzleCanvasProps>(function PuzzleCanvas(
-  {
-    level,
-    svgs,
-    state,
-    wrongDrop,
-    hoveredPieceId,
-    keyboardLockedIds,
-    snapAnnouncement,
-    formattedTime,
-    className,
-  },
-  ref,
-) {
-  const { setNodeRef } = useDroppable({ id: CANVAS_DROPPABLE_ID })
-  const { justLockedIds, shakingPieceId } = useTransientSilhouetteState(level, state, wrongDrop)
+export function PuzzleCanvas({
+  level,
+  svgs,
+  phase,
+  assemblySequence,
+  assemblyState,
+  placedPieces,
+  selectedPieceId,
+  placePiece,
+  onReselect,
+  canWatchAgain,
+  onWatchAgain,
+  formattedTime,
+  announcement,
+  className,
+}: PuzzleCanvasProps) {
+  const canvasRef = useRef<HTMLDivElement>(null)
 
   const pavementTileUrl = useMemo(() => {
     const markup = svgs[CITY_PAVEMENT_ASSET_ID]
     return markup ? svgToDataUri(markup) : undefined
   }, [svgs])
 
-  const silhouettePieces = level.pieces.filter((piece) => state.pieces[piece.id] !== 'locked' || justLockedIds.has(piece.id))
+  const isAssemblyPhase = ASSEMBLY_PHASES.includes(phase)
+  const isPlacementPhase = phase === 'placing' || phase === 'scoring' || phase === 'complete'
+
+  function handleCanvasClick(event: MouseEvent<HTMLDivElement>) {
+    if (phase !== 'placing' || !selectedPieceId) return
+    const canvasEl = canvasRef.current
+    if (!canvasEl) return
+    const rect = canvasEl.getBoundingClientRect()
+    const x = ((event.clientX - rect.left) / rect.width) * 100
+    const y = ((event.clientY - rect.top) / rect.height) * 100
+    placePiece(selectedPieceId, { x, y })
+  }
 
   return (
     <div
-      role="region"
-      aria-label="Puzzle canvas — drop furniture pieces here"
+      role="application"
+      aria-label={`Puzzle canvas — ${phase === 'placing' ? 'click to place the selected piece' : 'watch the scene'}`}
       id="puzzle-canvas"
       tabIndex={-1}
-      className={cn(
-        'puzzle-canvas focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-        className,
-      )}
-      ref={(node) => {
-        setNodeRef(node)
-        if (typeof ref === 'function') ref(node)
-        else if (ref) ref.current = node
-      }}
+      onClick={handleCanvasClick}
+      className={cn('puzzle-canvas focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2', className)}
+      ref={canvasRef}
     >
       <SceneBackground kit={level.kit} levelId={level.id} backgroundClass={level.backgroundClass} pavementTileUrl={pavementTileUrl} />
 
-      <div aria-hidden="true">
-        {silhouettePieces.map((piece) => {
-          let silhouetteState: SilhouetteState = 'idle'
-          if (justLockedIds.has(piece.id)) silhouetteState = 'correct'
-          else if (shakingPieceId === piece.id) silhouetteState = 'wrong'
-          else if (hoveredPieceId === piece.id) silhouetteState = 'hover'
-
+      {isAssemblyPhase &&
+        assemblySequence.map((entry) => {
+          if (!assemblyState.visiblePieceIds.has(entry.pieceId)) return null
+          const piece = level.pieces.find((p) => p.id === entry.pieceId)
+          if (!piece) return null
+          const isScattering = assemblyState.scatteredPieceIds.has(entry.pieceId)
           return (
-            <Silhouette
+            <PlacedPiece
               key={piece.id}
+              pieceId={piece.id}
+              label={piece.label}
               svgMarkup={svgs[piece.kitbitzId] ?? ''}
-              target={piece.target}
-              state={silhouetteState}
+              size={{ w: piece.target.w, h: piece.target.h }}
+              position={{ x: piece.target.x, y: piece.target.y }}
+              phase={phase}
+              enterClass={ENTER_CLASS[entry.enterFrom]}
+              ambientClass={entry.ambientClass}
+              isSettled={assemblyState.settledPieceIds.has(entry.pieceId)}
+              showAmbient={assemblyState.ambientActive && assemblyState.settledPieceIds.has(entry.pieceId)}
+              isScattering={isScattering}
+              extraStyle={isScattering ? getScatterStyle(piece.id) : undefined}
             />
           )
         })}
-      </div>
 
-      {level.pieces.map((piece) => {
-        if (state.pieces[piece.id] !== 'locked') return null
-        const svgMarkup = svgs[piece.kitbitzId] ?? ''
-        const entranceAnimation = keyboardLockedIds.has(piece.id) ? piece.animation.entrance : 'anim-piece-place'
-        return (
-          <LockedPiece
-            key={piece.id}
-            label={piece.label}
-            svgMarkup={svgMarkup}
-            target={piece.target}
-            entranceAnimation={entranceAnimation}
-            ambientAnimation={state.complete ? piece.animation.ambient : undefined}
-          />
-        )
-      })}
+      {isPlacementPhase &&
+        Array.from(placedPieces.values()).map((placement) => {
+          const piece = level.pieces.find((p) => p.id === placement.pieceId)
+          if (!piece) return null
+          // The completion card's screenshot wants the clean, correctly
+          // assembled scene, not wherever the player actually clicked.
+          const position = phase === 'complete' ? { x: piece.target.x, y: piece.target.y } : placement.position
+          return (
+            <PlacedPiece
+              key={piece.id}
+              pieceId={piece.id}
+              label={piece.label}
+              svgMarkup={svgs[piece.kitbitzId] ?? ''}
+              size={{ w: piece.target.w, h: piece.target.h }}
+              position={position}
+              phase={phase}
+              animationState={phase === 'complete' ? 'settled' : placement.animationState}
+              isCorrect={phase === 'complete' ? true : placement.isCorrect}
+              onReselect={onReselect}
+            />
+          )
+        })}
 
-      <ReferenceScene level={level} svgs={svgs} />
+      {phase === 'placing' && canWatchAgain && (
+        <button
+          type="button"
+          onClick={onWatchAgain}
+          className="anim-watch-again-pulse absolute left-3 top-3 z-20 rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-text-primary shadow-sm backdrop-blur-[4px] transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          Replay (+0:30)
+        </button>
+      )}
+
       <TimerDisplay
         formattedTime={formattedTime}
         className="absolute right-3 top-3 z-20 rounded-full bg-white/90 px-3 py-1 text-sm font-mono text-text-primary shadow-sm backdrop-blur-[4px] tabular-nums"
       />
 
       <div aria-live="polite" aria-atomic="true" className="sr-only">
-        {snapAnnouncement}
+        {announcement}
       </div>
     </div>
   )
-})
+}

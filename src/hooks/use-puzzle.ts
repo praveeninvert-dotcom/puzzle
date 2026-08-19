@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 import { useKitbitz } from './use-kitbitz'
 import { useStreak } from './use-streak'
-import { useAssembly } from './use-assembly'
+import { useAssembly, type AssemblyState } from './use-assembly'
 import { buildAssemblySequence, distancePct, scoreLevel, scorePlacement } from '@/lib/scoring'
 import type { Level, Position } from '@/types/puzzle'
 import type { AssemblyEntry, LevelScore, PiecePlacement, PuzzlePhase } from '@/types/memory-puzzle'
@@ -54,6 +54,7 @@ type Action =
   | { type: 'DESELECT_PIECE' }
   | { type: 'PLACE_PIECE'; pieceId: string; position: Position }
   | { type: 'PLACEMENT_TRANSITION'; pieceId: string; animationState: 'correct' | 'wrong' | 'settled' }
+  | { type: 'RESELECT_PLACED'; pieceId: string }
   | { type: 'ENTER_SCORING'; timeSeconds: number; watchAgainUsed: boolean }
   | { type: 'COMPLETE' }
   | { type: 'WATCH_AGAIN' }
@@ -162,10 +163,33 @@ function reducer(state: InternalState, action: Action, level: Level): InternalSt
       placedPieces.set(action.pieceId, { ...entry, animationState: action.animationState })
       return { ...state, placedPieces }
     }
+    case 'RESELECT_PLACED': {
+      // Player picked a misplaced piece back up off the canvas — return it
+      // to the tray, pre-selected, so the next canvas click retries it.
+      if (state.phase !== 'placing') return state
+      const entry = state.placedPieces.get(action.pieceId)
+      if (!entry || entry.isCorrect) return state
+      const placedPieces = new Map(state.placedPieces)
+      placedPieces.delete(action.pieceId)
+      return {
+        ...state,
+        placedPieces,
+        trayPieceIds: [...state.trayPieceIds, action.pieceId],
+        selectedPieceId: action.pieceId,
+      }
+    }
     case 'ENTER_SCORING': {
       if (state.phase !== 'placing') return state
       const placements: PiecePlacement[] = Array.from(state.placedPieces.values()).map(
-        ({ animationState: _animationState, ...placement }) => placement,
+        ({ pieceId, kitbitzId, position, isCorrect, isCorrectZone, isWrongPiece, score }) => ({
+          pieceId,
+          kitbitzId,
+          position,
+          isCorrect,
+          isCorrectZone,
+          isWrongPiece,
+          score,
+        }),
       )
       const base = scoreLevel(placements, level)
       return {
@@ -198,12 +222,16 @@ export interface UsePuzzleReturn {
   phase: PuzzlePhase
   level: Level | null
   assemblySequence: AssemblyEntry[]
+  /** Live visible/settled/scattered piece ids from the internal useAssembly instance — PuzzleCanvas renders off this. */
+  assemblyState: AssemblyState
   startAssembly: () => void
   startScatter: () => void
   selectedPieceId: string | null
   selectPiece: (pieceId: string) => void
   deselectPiece: () => void
   placePiece: (pieceId: string, position: Position) => void
+  /** Picks a misplaced piece back up off the canvas, returning it to the tray, selected. */
+  reselectPlacedPiece: (pieceId: string) => void
   placedPieces: Map<string, PlacedPieceView>
   trayPieceIds: string[]
   canWatchAgain: boolean
@@ -225,15 +253,16 @@ export function usePuzzle(level: Level): UsePuzzleReturn {
   const assemblySequence = useMemo(() => buildAssemblySequence(level.pieces), [level])
   const onWatchingStart = useCallback(() => dispatch({ type: 'ASSEMBLY_WATCHING' }), [])
   const onScatterComplete = useCallback(() => dispatch({ type: 'SCATTER_COMPLETE' }), [])
-  const { startAssembly, startScatter } = useAssembly(assemblySequence, onWatchingStart, onScatterComplete)
+  const { state: assemblyState, startAssembly, startScatter } = useAssembly(assemblySequence, onWatchingStart, onScatterComplete)
 
   const placingStartedAtRef = useRef(0)
   const pendingTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set())
 
   useEffect(() => {
+    const timers = pendingTimersRef.current
     return () => {
-      pendingTimersRef.current.forEach((timer) => clearTimeout(timer))
-      pendingTimersRef.current.clear()
+      timers.forEach((timer) => clearTimeout(timer))
+      timers.clear()
     }
   }, [])
 
@@ -308,6 +337,7 @@ export function usePuzzle(level: Level): UsePuzzleReturn {
     [level],
   )
 
+  const reselectPlacedPiece = useCallback((pieceId: string) => dispatch({ type: 'RESELECT_PLACED', pieceId }), [])
   const triggerWatchAgain = useCallback(() => dispatch({ type: 'WATCH_AGAIN' }), [])
   const retry = useCallback(() => {
     dispatch({ type: 'RETRY' })
@@ -332,12 +362,14 @@ export function usePuzzle(level: Level): UsePuzzleReturn {
     phase: state.phase,
     level,
     assemblySequence,
+    assemblyState,
     startAssembly,
     startScatter,
     selectedPieceId: state.selectedPieceId,
     selectPiece,
     deselectPiece,
     placePiece,
+    reselectPlacedPiece,
     placedPieces,
     trayPieceIds: state.trayPieceIds,
     canWatchAgain: state.canWatchAgain,
