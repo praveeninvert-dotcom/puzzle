@@ -1,5 +1,6 @@
 'use client'
 
+import { useDraggable } from '@dnd-kit/core'
 import type { CSSProperties } from 'react'
 import { cn } from '@/lib/utils/cn'
 import type { PuzzlePhase } from '@/types/memory-puzzle'
@@ -25,7 +26,6 @@ interface PlacedPieceProps {
   /** Placement mode (phase 'placing' | 'scoring' | 'complete') */
   animationState?: AnimationState
   isCorrect?: boolean
-  onReselect?: (pieceId: string) => void
   /** Extra inline style, merged under position/size — used for scatter's --scatter-x/y/rotate vars. */
   extraStyle?: CSSProperties
 }
@@ -51,12 +51,16 @@ export function PlacedPiece({
   isScattering,
   animationState,
   isCorrect = false,
-  onReselect,
   extraStyle,
 }: PlacedPieceProps) {
   const isAssemblyMode = ASSEMBLY_PHASES.includes(phase)
   const isMisplaced = !isAssemblyMode && (animationState === 'wrong' || animationState === 'settled') && !isCorrect
   const isSettledIncorrect = !isAssemblyMode && animationState === 'settled' && !isCorrect
+
+  // Called unconditionally (rules of hooks) — only wired up as an active
+  // draggable once the piece has settled into a wrong spot, matching
+  // DRAG_START's own guard in use-puzzle.ts (a correct piece never drags).
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: pieceId, disabled: !isMisplaced })
 
   const animationClass = isAssemblyMode
     ? isScattering
@@ -84,18 +88,19 @@ export function PlacedPiece({
 
   const sharedClassName = cn('absolute', animationClass, isSettledIncorrect && 'saturate-[0.6]', className)
 
-  if (isMisplaced && onReselect) {
+  if (isMisplaced) {
     return (
-      <button
-        type="button"
+      <div
+        ref={setNodeRef}
+        {...listeners}
+        {...attributes}
         data-piece-id={pieceId}
-        onClick={() => onReselect(pieceId)}
-        aria-label={`${label} — misplaced, press Enter to pick it back up`}
-        className={cn(sharedClassName, 'cursor-pointer border-none bg-transparent p-0', 'focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2')}
+        role="img"
+        aria-label={`${label} — misplaced, drag to reposition`}
+        className={cn(sharedClassName, 'cursor-grab touch-none', isDragging && 'opacity-40')}
         style={style}
-      >
-        <div className="h-full w-full" dangerouslySetInnerHTML={{ __html: svgMarkup }} />
-      </button>
+        dangerouslySetInnerHTML={{ __html: svgMarkup }}
+      />
     )
   }
 

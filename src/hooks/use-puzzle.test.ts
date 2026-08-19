@@ -101,31 +101,30 @@ describe('usePuzzle', () => {
     expect(placed?.isCorrect).toBe(false)
   })
 
-  it('reselectPlacedPiece picks a misplaced piece back up, pre-selected in the tray', () => {
+  it('placePiece re-drop: a misplaced piece on canvas can be dragged again to a new position', () => {
     const level = buildMockLevel()
     const piece = level.pieces[0]! // chair
     const { result } = setup(level)
 
     act(() => result.current.placePiece(piece.id, { x: 0, y: 0 }))
-    expect(result.current.placedPieces.has(piece.id)).toBe(true)
+    expect(result.current.placedPieces.get(piece.id)?.isCorrect).toBe(false)
 
-    act(() => result.current.reselectPlacedPiece(piece.id))
+    act(() => result.current.placePiece(piece.id, { x: piece.target.x, y: piece.target.y }))
 
-    expect(result.current.placedPieces.has(piece.id)).toBe(false)
-    expect(result.current.trayPieceIds).toContain(piece.id)
-    expect(result.current.selectedPieceId).toBe(piece.id)
+    expect(result.current.trayPieceIds).not.toContain(piece.id)
+    expect(result.current.placedPieces.get(piece.id)?.isCorrect).toBe(true)
   })
 
-  it('reselectPlacedPiece ignores a correctly placed piece', () => {
+  it('placePiece ignores further drops on an already-correct piece', () => {
     const level = buildMockLevel()
     const piece = level.pieces[0]!
     const { result } = setup(level)
 
     act(() => result.current.placePiece(piece.id, { x: piece.target.x, y: piece.target.y }))
-    act(() => result.current.reselectPlacedPiece(piece.id))
+    act(() => result.current.placePiece(piece.id, { x: 0, y: 0 }))
 
-    expect(result.current.placedPieces.has(piece.id)).toBe(true)
-    expect(result.current.trayPieceIds).not.toContain(piece.id)
+    expect(result.current.placedPieces.get(piece.id)?.isCorrect).toBe(true)
+    expect(result.current.placedPieces.get(piece.id)?.position).toEqual({ x: piece.target.x, y: piece.target.y })
   })
 
   it('placePiece on an occupied target replaces the wrong occupant and returns it to the tray', () => {
@@ -144,6 +143,33 @@ describe('usePuzzle', () => {
     expect(result.current.placedPieces.has(table.id)).toBe(false)
     expect(result.current.placedPieces.get(chair.id)?.isCorrect).toBe(true)
     expect(result.current.trayPieceIds).toContain(table.id)
+  })
+
+  it('startDrag sets activePieceId for a tray piece and endDrag clears it', () => {
+    const level = buildMockLevel()
+    const piece = level.pieces[0]!
+    const { result } = setup(level)
+
+    act(() => result.current.startDrag(piece.id))
+    expect(result.current.activePieceId).toBe(piece.id)
+
+    act(() => result.current.endDrag())
+    expect(result.current.activePieceId).toBeNull()
+  })
+
+  it('startDrag allows re-dragging a misplaced canvas piece but not a correctly locked one', () => {
+    const level = buildMockLevel()
+    const piece = level.pieces[0]!
+    const { result } = setup(level)
+
+    act(() => result.current.placePiece(piece.id, { x: 0, y: 0 }))
+    act(() => result.current.startDrag(piece.id))
+    expect(result.current.activePieceId).toBe(piece.id)
+    act(() => result.current.endDrag())
+
+    act(() => result.current.placePiece(piece.id, { x: piece.target.x, y: piece.target.y }))
+    act(() => result.current.startDrag(piece.id))
+    expect(result.current.activePieceId).toBeNull()
   })
 
   it('triggerWatchAgain clears placements, restores the tray, and disables further replays', () => {

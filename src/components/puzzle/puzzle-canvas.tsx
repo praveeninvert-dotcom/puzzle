@@ -1,6 +1,7 @@
 'use client'
 
-import { useMemo, useRef, type CSSProperties, type MouseEvent } from 'react'
+import { useDroppable } from '@dnd-kit/core'
+import { useMemo, type CSSProperties } from 'react'
 import { cn } from '@/lib/utils/cn'
 import { CITY_PAVEMENT_ASSET_ID } from '@/hooks/use-kitbitz'
 import type { AssemblyState } from '@/hooks/use-assembly'
@@ -9,6 +10,9 @@ import { PlacedPiece } from './placed-piece'
 import { SceneBackground } from './scene-background'
 import type { Level, Position } from '@/types/puzzle'
 import type { AssemblyEntry, PuzzlePhase } from '@/types/memory-puzzle'
+
+/** Droppable id the canvas registers with dnd-kit — PuzzleShell's onDragEnd checks drops against this. */
+export const CANVAS_DROPPABLE_ID = 'puzzle-canvas'
 
 const ENTER_CLASS: Record<AssemblyEntry['enterFrom'], string> = {
   bottom: 'anim-enter-from-bottom',
@@ -45,13 +49,13 @@ function getScatterStyle(pieceId: string): CSSProperties {
 interface PuzzleCanvasProps {
   level: Level
   svgs: Record<string, string>
+  backdropSvgUrls: Map<string, string>
   phase: PuzzlePhase
   assemblySequence: AssemblyEntry[]
   assemblyState: AssemblyState
   placedPieces: Map<string, PlacedPieceView>
-  selectedPieceId: string | null
-  placePiece: (pieceId: string, position: Position) => void
-  onReselect: (pieceId: string) => void
+  /** Percentage coords (within this canvas) of the active drag's landing point, or null when not dragging over the canvas. */
+  dragLandingPosition: Position | null
   announcement: string
   className?: string
 }
@@ -61,17 +65,16 @@ const ASSEMBLY_PHASES: PuzzlePhase[] = ['assembling', 'watching']
 export function PuzzleCanvas({
   level,
   svgs,
+  backdropSvgUrls,
   phase,
   assemblySequence,
   assemblyState,
   placedPieces,
-  selectedPieceId,
-  placePiece,
-  onReselect,
+  dragLandingPosition,
   announcement,
   className,
 }: PuzzleCanvasProps) {
-  const canvasRef = useRef<HTMLDivElement>(null)
+  const { setNodeRef } = useDroppable({ id: CANVAS_DROPPABLE_ID })
 
   const pavementTileUrl = useMemo(() => {
     const markup = svgs[CITY_PAVEMENT_ASSET_ID]
@@ -81,28 +84,24 @@ export function PuzzleCanvas({
   const isAssemblyPhase = ASSEMBLY_PHASES.includes(phase)
   const isPlacementPhase = phase === 'placing' || phase === 'scoring' || phase === 'complete'
 
-  function handleCanvasClick(event: MouseEvent<HTMLDivElement>) {
-    if (phase !== 'placing' || !selectedPieceId) return
-    const canvasEl = canvasRef.current
-    if (!canvasEl) return
-    const rect = canvasEl.getBoundingClientRect()
-    const x = ((event.clientX - rect.left) / rect.width) * 100
-    const y = ((event.clientY - rect.top) / rect.height) * 100
-    placePiece(selectedPieceId, { x, y })
-  }
-
   return (
     <div className={cn('puzzle-stage', level.backgroundClass)}>
-      <SceneBackground kit={level.kit} levelId={level.id} backgroundClass={level.backgroundClass} pavementTileUrl={pavementTileUrl} />
+      <SceneBackground
+        kit={level.kit}
+        levelId={level.id}
+        backgroundClass={level.backgroundClass}
+        pavementTileUrl={pavementTileUrl}
+        levelPieceIds={level.pieces.map((piece) => piece.kitbitzId)}
+        backdropSvgUrls={backdropSvgUrls}
+      />
 
       <div
         role="application"
-        aria-label={`Puzzle canvas — ${phase === 'placing' ? 'click to place the selected piece' : 'watch the scene'}`}
-        id="puzzle-canvas"
+        aria-label={`Puzzle canvas — ${phase === 'placing' ? 'drag pieces onto the scene' : 'watch the scene'}`}
+        id={CANVAS_DROPPABLE_ID}
         tabIndex={-1}
-        onClick={handleCanvasClick}
-        className={cn('puzzle-canvas focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2', className)}
-        ref={canvasRef}
+        className={cn('puzzle-canvas', className)}
+        ref={setNodeRef}
       >
         {isAssemblyPhase &&
           assemblySequence.map((entry) => {
@@ -147,10 +146,25 @@ export function PuzzleCanvas({
                 phase={phase}
                 animationState={phase === 'complete' ? 'settled' : placement.animationState}
                 isCorrect={phase === 'complete' ? true : placement.isCorrect}
-                onReselect={onReselect}
               />
             )
           })}
+
+        {dragLandingPosition && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute z-20 rounded-full"
+            style={{
+              left: `${dragLandingPosition.x}%`,
+              top: `${dragLandingPosition.y}%`,
+              width: 60,
+              height: 20,
+              transform: 'translate(-50%, calc(-50% + 40px))',
+              background: 'rgba(0, 0, 0, 0.2)',
+              filter: 'blur(8px)',
+            }}
+          />
+        )}
 
         <div aria-live="polite" aria-atomic="true" className="sr-only">
           {announcement}

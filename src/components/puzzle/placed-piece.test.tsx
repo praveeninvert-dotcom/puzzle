@@ -1,6 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { PlacedPiece } from './placed-piece'
 
 const size = { w: 10, h: 10 }
@@ -25,10 +24,7 @@ describe('PlacedPiece', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
-  it('renders a settled wrong placement as a clickable, keyboard-reachable button', async () => {
-    const onReselect = vi.fn()
-    const user = userEvent.setup()
-
+  it('renders a settled wrong placement as a draggable image, not a static one', () => {
     render(
       <PlacedPiece
         pieceId="chair"
@@ -39,13 +35,12 @@ describe('PlacedPiece', () => {
         phase="placing"
         animationState="settled"
         isCorrect={false}
-        onReselect={onReselect}
       />,
     )
 
-    const button = screen.getByRole('button', { name: /chair/i })
-    await user.click(button)
-    expect(onReselect).toHaveBeenCalledWith('chair')
+    const misplaced = screen.getByRole('img', { name: /chair.*misplaced/i })
+    expect(misplaced).toHaveAttribute('data-piece-id', 'chair')
+    expect(misplaced.className).toContain('cursor-grab')
   })
 
   it('does not render as clickable during assembly phases', () => {

@@ -1,20 +1,51 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type DragStartEvent } from '@dnd-kit/core'
 import { useKitbitz } from '@/hooks/use-kitbitz'
 import { usePuzzle } from '@/hooks/use-puzzle'
 import { useTimer } from '@/hooks/use-timer'
 import { getUTCDateString } from '@/lib/levels'
 import { LoadingSkeleton, ErrorState } from '@/components/ui'
-import { PuzzleCanvas } from './puzzle-canvas'
+import { PuzzleCanvas, CANVAS_DROPPABLE_ID } from './puzzle-canvas'
 import { PiecesTray } from './pieces-tray'
 import { CompletionCard } from './completion-card'
 import { TimerDisplay } from './timer-display'
-import type { Level } from '@/types/puzzle'
+import type { Level, Position } from '@/types/puzzle'
 import type { PlacedPieceView } from '@/hooks/use-puzzle'
 
 interface PuzzleShellProps {
   level: Level
+}
+
+/** Percentage position (within the canvas droppable) that a drag is currently over, or null if not over the canvas. */
+function computeCanvasPosition(event: DragMoveEvent | DragEndEvent): Position | null {
+  if (event.over?.id !== CANVAS_DROPPABLE_ID) return null
+  const activeRect = event.active.rect.current.translated
+  const overRect = event.over.rect
+  if (!activeRect) return null
+  const centerX = activeRect.left + activeRect.width / 2
+  const centerY = activeRect.top + activeRect.height / 2
+  return {
+    x: ((centerX - overRect.left) / overRect.width) * 100,
+    y: ((centerY - overRect.top) / overRect.height) * 100,
+  }
+}
+
+function DragPreview({ svgMarkup }: { svgMarkup: string }) {
+  return (
+    <div
+      className="flex items-center justify-center rounded-full bg-white p-2"
+      style={{
+        width: 83,
+        height: 83,
+        boxShadow: '0 16px 48px rgba(0,0,0,0.3)',
+        transform: 'rotate(2deg) scale(1.15)',
+      }}
+    >
+      <div className="h-full w-full" dangerouslySetInnerHTML={{ __html: svgMarkup }} />
+    </div>
+  )
 }
 
 function formatTodayUTC(): string {
@@ -42,7 +73,7 @@ function findNewPlacement(
 }
 
 export function PuzzleShell({ level }: PuzzleShellProps) {
-  const { svgs, isLoading, error: assetError, retry: retryAssets } = useKitbitz(level)
+  const { svgs, backdropSvgUrls, isLoading, error: assetError, retry: retryAssets } = useKitbitz(level)
   const puzzle = usePuzzle(level)
   const { phase, placedPieces, levelScore, error, retry, streak } = puzzle
   const { elapsed, formattedTime, isRunning, startTimer, stopTimer, reset: resetTimer } = useTimer()
@@ -50,6 +81,31 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
   const prevPlacedRef = useRef<Map<string, PlacedPieceView>>(placedPieces)
   const [placementAnnouncement, setPlacementAnnouncement] = useState('')
   const [statusAnnouncement, setStatusAnnouncement] = useState('')
+  const [dragLandingPosition, setDragLandingPosition] = useState<Position | null>(null)
+
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
+
+  function handleDragStart(event: DragStartEvent) {
+    puzzle.startDrag(String(event.active.id))
+  }
+
+  function handleDragMove(event: DragMoveEvent) {
+    setDragLandingPosition(computeCanvasPosition(event))
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const position = computeCanvasPosition(event)
+    if (position) puzzle.placePiece(String(event.active.id), position)
+    setDragLandingPosition(null)
+    puzzle.endDrag()
+  }
+
+  function handleDragCancel() {
+    setDragLandingPosition(null)
+    puzzle.endDrag()
+  }
+
+  const activePiece = level.pieces.find((p) => p.id === puzzle.activePieceId)
 
   useEffect(() => {
     const newPlacement = findNewPlacement(level, prevPlacedRef.current, placedPieces)
@@ -131,17 +187,22 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
           <LoadingSkeleton id="puzzle-canvas" className="max-w-4xl" />
         </div>
       ) : (
-        <>
+        <DndContext
+          sensors={sensors}
+          onDragStart={handleDragStart}
+          onDragMove={handleDragMove}
+          onDragEnd={handleDragEnd}
+          onDragCancel={handleDragCancel}
+        >
           <PuzzleCanvas
             level={level}
             svgs={svgs}
+            backdropSvgUrls={backdropSvgUrls}
             phase={phase}
             assemblySequence={puzzle.assemblySequence}
             assemblyState={puzzle.assemblyState}
             placedPieces={placedPieces}
-            selectedPieceId={puzzle.selectedPieceId}
-            placePiece={puzzle.placePiece}
-            onReselect={puzzle.reselectPlacedPiece}
+            dragLandingPosition={dragLandingPosition}
             announcement={placementAnnouncement}
           />
 
@@ -177,15 +238,12 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
             </p>
           )}
 
-          <PiecesTray
-            level={level}
-            svgs={svgs}
-            trayPieceIds={puzzle.trayPieceIds}
-            selectedPieceId={puzzle.selectedPieceId}
-            onSelect={puzzle.selectPiece}
-            onDeselect={puzzle.deselectPiece}
-          />
-        </>
+          <PiecesTray trayPieces={level.pieces.filter((p) => puzzle.trayPieceIds.includes(p.id))} svgs={svgs} />
+
+          <DragOverlay dropAnimation={null} zIndex={50}>
+            {activePiece && <DragPreview svgMarkup={svgs[activePiece.kitbitzId] ?? ''} />}
+          </DragOverlay>
+        </DndContext>
       )}
 
       {titleOverlay}

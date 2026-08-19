@@ -34,7 +34,8 @@ interface InternalPlacement extends PiecePlacement {
 interface InternalState {
   phase: PuzzlePhase
   error: string | null
-  selectedPieceId: string | null
+  /** The piece currently being dragged (from tray or re-dragged off canvas) — drives DragOverlay content. */
+  activePieceId: string | null
   placedPieces: Map<string, InternalPlacement>
   trayPieceIds: string[]
   canWatchAgain: boolean
@@ -50,11 +51,10 @@ type Action =
   | { type: 'ASSEMBLY_WATCHING' }
   | { type: 'BEGIN_SCATTER' }
   | { type: 'SCATTER_COMPLETE' }
-  | { type: 'SELECT_PIECE'; pieceId: string }
-  | { type: 'DESELECT_PIECE' }
+  | { type: 'DRAG_START'; pieceId: string }
+  | { type: 'DRAG_END' }
   | { type: 'PLACE_PIECE'; pieceId: string; position: Position }
   | { type: 'PLACEMENT_TRANSITION'; pieceId: string; animationState: 'correct' | 'wrong' | 'settled' }
-  | { type: 'RESELECT_PLACED'; pieceId: string }
   | { type: 'ENTER_SCORING'; timeSeconds: number; watchAgainUsed: boolean }
   | { type: 'COMPLETE' }
   | { type: 'WATCH_AGAIN' }
@@ -63,7 +63,7 @@ function buildInitialState(): InternalState {
   return {
     phase: 'loading',
     error: null,
-    selectedPieceId: null,
+    activePieceId: null,
     placedPieces: new Map(),
     // Empty until PLACEMENT begins — pieces don't exist in the tray during
     // assembling/watching/scattering, only once the player can act on them.
@@ -105,27 +105,35 @@ function reducer(state: InternalState, action: Action, level: Level): InternalSt
         phase: 'placing',
         placedPieces: new Map(),
         trayPieceIds: level.pieces.map((p) => p.id),
-        selectedPieceId: null,
+        activePieceId: null,
       }
-    case 'SELECT_PIECE': {
+    case 'DRAG_START': {
       if (state.phase !== 'placing') return state
-      if (!state.trayPieceIds.includes(action.pieceId)) return state
-      return { ...state, selectedPieceId: action.pieceId }
+      const isInTray = state.trayPieceIds.includes(action.pieceId)
+      const placedEntry = state.placedPieces.get(action.pieceId)
+      // Draggable from the tray, or re-draggable off the canvas if misplaced —
+      // a correctly locked piece never starts a drag.
+      if (!isInTray && (!placedEntry || placedEntry.isCorrect)) return state
+      return { ...state, activePieceId: action.pieceId }
     }
-    case 'DESELECT_PIECE':
-      return { ...state, selectedPieceId: null }
+    case 'DRAG_END':
+      return { ...state, activePieceId: null }
     case 'PLACE_PIECE': {
       if (state.phase !== 'placing') return state
-      if (!state.trayPieceIds.includes(action.pieceId)) return state
       const piece = level.pieces.find((p) => p.id === action.pieceId)
       if (!piece) return state
+      const isInTray = state.trayPieceIds.includes(action.pieceId)
+      const placedEntry = state.placedPieces.get(action.pieceId)
+      // Dropped from the tray, or re-dropped after being picked back up off
+      // the canvas — a correctly locked piece can never be moved again.
+      if (!isInTray && (!placedEntry || placedEntry.isCorrect)) return state
 
       const targetPiece = findNearestTargetPiece(level, action.position)
       const existingEntry = Array.from(state.placedPieces.values()).find(
-        (entry) => findNearestTargetPiece(level, entry.position).id === targetPiece.id,
+        (entry) => entry.pieceId !== action.pieceId && findNearestTargetPiece(level, entry.position).id === targetPiece.id,
       )
 
-      // That slot's correct piece is already locked in — ignore the click.
+      // That slot's correct piece is already locked in — ignore the drop.
       if (existingEntry?.isCorrect) return state
 
       const distance = distancePct(action.position, targetPiece.target)
@@ -153,7 +161,7 @@ function reducer(state: InternalState, action: Action, level: Level): InternalSt
         animationState: 'placing',
       })
 
-      return { ...state, placedPieces, trayPieceIds, selectedPieceId: null }
+      return { ...state, placedPieces, trayPieceIds, activePieceId: null }
     }
     case 'PLACEMENT_TRANSITION': {
       const entry = state.placedPieces.get(action.pieceId)
@@ -162,21 +170,6 @@ function reducer(state: InternalState, action: Action, level: Level): InternalSt
       const placedPieces = new Map(state.placedPieces)
       placedPieces.set(action.pieceId, { ...entry, animationState: action.animationState })
       return { ...state, placedPieces }
-    }
-    case 'RESELECT_PLACED': {
-      // Player picked a misplaced piece back up off the canvas — return it
-      // to the tray, pre-selected, so the next canvas click retries it.
-      if (state.phase !== 'placing') return state
-      const entry = state.placedPieces.get(action.pieceId)
-      if (!entry || entry.isCorrect) return state
-      const placedPieces = new Map(state.placedPieces)
-      placedPieces.delete(action.pieceId)
-      return {
-        ...state,
-        placedPieces,
-        trayPieceIds: [...state.trayPieceIds, action.pieceId],
-        selectedPieceId: action.pieceId,
-      }
     }
     case 'ENTER_SCORING': {
       if (state.phase !== 'placing') return state
@@ -210,7 +203,7 @@ function reducer(state: InternalState, action: Action, level: Level): InternalSt
         watchAgainPenaltySeconds: state.watchAgainPenaltySeconds + WATCH_AGAIN_PENALTY_SECONDS,
         placedPieces: new Map(),
         trayPieceIds: level.pieces.map((p) => p.id),
-        selectedPieceId: null,
+        activePieceId: null,
       }
     }
     default:
@@ -226,12 +219,11 @@ export interface UsePuzzleReturn {
   assemblyState: AssemblyState
   startAssembly: () => void
   startScatter: () => void
-  selectedPieceId: string | null
-  selectPiece: (pieceId: string) => void
-  deselectPiece: () => void
+  /** The piece currently being dragged — drives DragOverlay content. */
+  activePieceId: string | null
+  startDrag: (pieceId: string) => void
+  endDrag: () => void
   placePiece: (pieceId: string, position: Position) => void
-  /** Picks a misplaced piece back up off the canvas, returning it to the tray, selected. */
-  reselectPlacedPiece: (pieceId: string) => void
   placedPieces: Map<string, PlacedPieceView>
   trayPieceIds: string[]
   canWatchAgain: boolean
@@ -313,8 +305,8 @@ export function usePuzzle(level: Level): UsePuzzleReturn {
     return () => clearTimeout(timer)
   }, [state.phase, recordCompletion])
 
-  const selectPiece = useCallback((pieceId: string) => dispatch({ type: 'SELECT_PIECE', pieceId }), [])
-  const deselectPiece = useCallback(() => dispatch({ type: 'DESELECT_PIECE' }), [])
+  const startDrag = useCallback((pieceId: string) => dispatch({ type: 'DRAG_START', pieceId }), [])
+  const endDrag = useCallback(() => dispatch({ type: 'DRAG_END' }), [])
 
   const placePiece = useCallback(
     (pieceId: string, position: Position) => {
@@ -337,7 +329,6 @@ export function usePuzzle(level: Level): UsePuzzleReturn {
     [level],
   )
 
-  const reselectPlacedPiece = useCallback((pieceId: string) => dispatch({ type: 'RESELECT_PLACED', pieceId }), [])
   const triggerWatchAgain = useCallback(() => dispatch({ type: 'WATCH_AGAIN' }), [])
   const retry = useCallback(() => {
     dispatch({ type: 'RETRY' })
@@ -365,11 +356,10 @@ export function usePuzzle(level: Level): UsePuzzleReturn {
     assemblyState,
     startAssembly,
     startScatter,
-    selectedPieceId: state.selectedPieceId,
-    selectPiece,
-    deselectPiece,
+    activePieceId: state.activePieceId,
+    startDrag,
+    endDrag,
     placePiece,
-    reselectPlacedPiece,
     placedPieces,
     trayPieceIds: state.trayPieceIds,
     canWatchAgain: state.canWatchAgain,

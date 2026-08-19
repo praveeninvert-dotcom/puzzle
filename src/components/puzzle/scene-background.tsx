@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { cn } from '@/lib/utils/cn'
+import { selectBackdropBuildings, type BackdropHeightClass } from '@/lib/city-backdrop'
 
 interface SceneBackgroundProps {
   kit: string
@@ -7,6 +8,68 @@ interface SceneBackgroundProps {
   backgroundClass: string
   /** Data URI for the city-kit street pavement tile — undefined until fetched. */
   pavementTileUrl?: string
+  /** City-kit only — this level's puzzle piece kitbitzIds, so backdrop buildings never duplicate a piece. */
+  levelPieceIds?: string[]
+  /** City-kit only — kitbitzId -> CDN sourceUrl, from useKitbitz's backdropSvgUrls. */
+  backdropSvgUrls?: Map<string, string>
+}
+
+/** PLAN 7-03 layout: fixed left-edge x% per building count, tallest toward the edges. */
+const BACKDROP_X_POSITIONS: Record<number, number[]> = {
+  1: [42],
+  2: [15, 70],
+  3: [8, 42, 76],
+  4: [5, 25, 60, 82],
+  5: [3, 20, 42, 63, 82],
+  6: [2, 18, 35, 52, 68, 84],
+}
+
+const BACKDROP_HEIGHT_PCT: Record<BackdropHeightClass, number> = {
+  tall: 50,
+  medium: 35,
+  short: 22,
+}
+
+function CityBackdropBuildings({
+  levelPieceIds,
+  backdropSvgUrls,
+}: {
+  levelPieceIds: string[]
+  backdropSvgUrls: Map<string, string>
+}) {
+  const buildings = useMemo(() => selectBackdropBuildings(levelPieceIds), [levelPieceIds])
+  const xPositions = BACKDROP_X_POSITIONS[buildings.length] ?? BACKDROP_X_POSITIONS[5]!
+
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[55%] overflow-hidden">
+      {buildings.map((building, index) => {
+        const sourceUrl = backdropSvgUrls.get(building.kitbitzId) ?? building.sourceUrl
+        // Backdrop buildings render directly from the CDN sourceUrl (PLAN 7-03), not
+        // inlined markup like puzzle pieces — next/image would need remotePatterns
+        // config for this third-party asset host, which is out of scope here.
+        return (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={building.kitbitzId}
+            src={sourceUrl}
+            alt=""
+            crossOrigin="anonymous"
+            className="absolute bottom-0 opacity-[0.85]"
+            style={{
+              left: `${xPositions[index] ?? xPositions[xPositions.length - 1]}%`,
+              height: `${BACKDROP_HEIGHT_PCT[building.heightClass]}%`,
+              width: 'auto',
+            }}
+          />
+        )
+      })}
+      {/* Atmospheric depth — hazier than the foreground street/pieces layer. */}
+      <div
+        className="absolute inset-0"
+        style={{ background: 'linear-gradient(to bottom, transparent 0%, rgba(255,255,255,0.15) 100%)' }}
+      />
+    </div>
+  )
 }
 
 /** djb2 string hash — cheap, deterministic, good enough to seed a PRNG from a level id. */
@@ -47,13 +110,22 @@ function useSeededStars(levelId: string, count: number): Star[] {
   }, [levelId, count])
 }
 
-function CitySceneBackground({ pavementTileUrl }: { pavementTileUrl?: string }) {
+function CitySceneBackground({
+  pavementTileUrl,
+  levelPieceIds,
+  backdropSvgUrls,
+}: {
+  pavementTileUrl?: string
+  levelPieceIds: string[]
+  backdropSvgUrls: Map<string, string>
+}) {
   return (
     <div className="absolute inset-0">
       <div
         className="absolute inset-x-0 top-0 h-[55%]"
         style={{ background: 'linear-gradient(to bottom, #c9dff0, #e8f4f8)' }}
       />
+      <CityBackdropBuildings levelPieceIds={levelPieceIds} backdropSvgUrls={backdropSvgUrls} />
       <div
         className="absolute inset-x-0 bottom-0 h-[45%] bg-[#c9c2b8]"
         style={
@@ -137,10 +209,17 @@ function PirateSceneBackground() {
   )
 }
 
-export function SceneBackground({ kit, levelId, backgroundClass, pavementTileUrl }: SceneBackgroundProps) {
+export function SceneBackground({
+  kit,
+  levelId,
+  backgroundClass,
+  pavementTileUrl,
+  levelPieceIds = [],
+  backdropSvgUrls = new Map(),
+}: SceneBackgroundProps) {
   switch (kit) {
     case 'city-kit':
-      return <CitySceneBackground pavementTileUrl={pavementTileUrl} />
+      return <CitySceneBackground pavementTileUrl={pavementTileUrl} levelPieceIds={levelPieceIds} backdropSvgUrls={backdropSvgUrls} />
     case 'interior-kit':
       return <InteriorSceneBackground backgroundClass={backgroundClass} />
     case 'halloween-kit':

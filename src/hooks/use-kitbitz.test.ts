@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import { useKitbitz, CITY_PAVEMENT_ASSET_ID } from './use-kitbitz'
 import { buildMockLevel, mockSVGs } from '@/test/helpers'
+import { CITY_BACKDROP_POOL } from '@/lib/city-backdrop'
 import * as kitbitz from '@/lib/kitbitz'
 
 describe('useKitbitz', () => {
@@ -88,5 +89,28 @@ describe('useKitbitz', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false))
 
     expect(getSVGMarkupSpy).toHaveBeenCalledWith(expect.not.arrayContaining([CITY_PAVEMENT_ASSET_ID]))
+  })
+
+  it('returns backdropSvgUrls for city-kit levels without an extra MCP call', async () => {
+    const level = { ...buildMockLevel(), kit: 'city-kit' }
+    const getSVGMarkupSpy = vi.spyOn(kitbitz, 'getSVGMarkup').mockResolvedValue(mockSVGs)
+
+    const { result } = renderHook(() => useKitbitz(level))
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    // Mock level's piece kitbitzIds don't collide with the backdrop pool, so the full pool is returned.
+    expect(result.current.backdropSvgUrls.size).toBe(CITY_BACKDROP_POOL.length)
+    expect(result.current.backdropSvgUrls.get(CITY_BACKDROP_POOL[0]!.kitbitzId)).toBe(CITY_BACKDROP_POOL[0]!.sourceUrl)
+    expect(getSVGMarkupSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns an empty backdropSvgUrls map for non-city-kit levels', async () => {
+    const level = buildMockLevel()
+    vi.spyOn(kitbitz, 'getSVGMarkup').mockResolvedValue(mockSVGs)
+
+    const { result } = renderHook(() => useKitbitz(level))
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    expect(result.current.backdropSvgUrls.size).toBe(0)
   })
 })
