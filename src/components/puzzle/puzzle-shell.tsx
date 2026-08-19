@@ -1,7 +1,17 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type DragStartEvent } from '@dnd-kit/core'
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragMoveEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core'
 import { useKitbitz } from '@/hooks/use-kitbitz'
 import { usePuzzle } from '@/hooks/use-puzzle'
 import { useTimer } from '@/hooks/use-timer'
@@ -83,7 +93,10 @@ export function PuzzleShell({ level }: PuzzleShellProps) {
   const [statusAnnouncement, setStatusAnnouncement] = useState('')
   const [dragLandingPosition, setDragLandingPosition] = useState<Position | null>(null)
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 100, tolerance: 5 } }),
+  )
 
   function handleDragStart(event: DragStartEvent) {
     puzzle.startDrag(String(event.active.id))

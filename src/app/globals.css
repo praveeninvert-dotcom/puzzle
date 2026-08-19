@@ -86,8 +86,18 @@ body {
   padding-bottom: var(--tray-h);
 }
 
+/*
+ * Z-index stacking order (PLAN 7-04):
+ *   Layer 0: Scene background (sky + backdrop buildings + street) — z-index: 0 (implicit, .puzzle-canvas below explicitly outranks it)
+ *   Layer 1: Placed pieces (wrong or correct)                     — z-index: 10  (.puzzle-canvas)
+ *   Layer 2: Canvas overlays (landing shadow)                     — z-index: 20  (see puzzle-canvas.tsx)
+ *   Layer 3: UI overlays (timer, replay, hint, title)             — z-index: 30  (see puzzle-shell.tsx)
+ *   Layer 4: Tray                                                 — z-index: 40  (see pieces-tray.tsx)
+ *   Layer 5: DragOverlay / CompletionCard                         — z-index: 50  (see puzzle-shell.tsx)
+ */
 .puzzle-canvas {
   position: relative;
+  z-index: 10;
   flex-shrink: 0;
   aspect-ratio: 2 / 1;
   width: min(100%, calc((100vh - var(--title-h) - var(--tray-h)) * 2));
